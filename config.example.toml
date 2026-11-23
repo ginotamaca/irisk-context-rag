@@ -1,0 +1,33 @@
+# Example configuration. Copy it to config.toml in the folder that `irisk-rag doctor`
+# shows as "home", then replace the placeholder values. Never commit the real file.
+#
+# Unknown settings are errors, so a typo can't silently widen or disable a rule.
+
+[service]
+qdrant_port = 6333
+qdrant_grpc_port = 6334
+
+[embedding]
+dense_model = "BAAI/bge-small-en-v1.5"
+sparse_model = "Qdrant/bm25"
+
+[limits]
+max_file_mb = 50
+# A long PDF can take minutes. A malformed file that hangs is stopped at this limit.
+parse_timeout_seconds = 300
+allowed_extensions = [".md", ".txt", ".pdf", ".docx"]
+
+# One section per project scope. The name after "projects." is the ID passed to --project.
+[projects.example-project]
+description = "Example scope. Replace with a real project."
+# Folders approved for ingestion. Each must be absolute or start with ~.
+local_roots = ["~/path/to/approved/docs"]
+# SharePoint locations approved for ingestion. Each must be https and include a path.
+sharepoint_allow = ["https://example.sharepoint.com/sites/ExampleSite/Shared Documents/Approved"]
+# Tags on every document of this project, for search filters: lowercase letters, digits, - and _.
+tags = ["architecture"]
+
+# Filled in at milestone M10. These IDs are not secrets.
+[sharepoint]
+tenant_id = ""
+client_id = ""

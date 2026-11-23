@@ -1,0 +1,48 @@
+[project]
+name = "irisk-context-rag"
+version = "0.1.0"
+description = "Local-first project memory for AI coding agents"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "fastembed>=0.9.1",
+    "markdown-it-py>=4.2.0",
+    "pdfplumber>=0.11.10",
+    "platformdirs>=4.14.3",
+    "psutil>=7.2.2",
+    "pydantic>=2.14.2",
+    "python-docx>=1.2.0",
+    "qdrant-client>=1.20.0,<1.21",
+    "typer>=0.27.3",
+]
+
+[project.scripts]
+irisk-rag = "irisk_context_rag.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.13.4,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "-m", "not network and not models and not qdrant"]
+# The in-memory Qdrant that offline tests use has no payload indexes. The real one is tested with them.
+filterwarnings = ["ignore:Payload indexes have no effect in the local Qdrant:UserWarning"]
+markers = [
+    "network: needs the internet; run with: uv run pytest -m network",
+    "models: needs the embedding models, which the first run downloads to .cache/test-models; run with: uv run pytest -m models",
+    "qdrant: runs a throwaway Qdrant, whose binary the first run downloads to .cache/test-qdrant; run with: uv run pytest -m qdrant",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.3",
+]

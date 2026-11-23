@@ -1,0 +1,26 @@
+- Help me build irisk-context-rag, a local-first Python RAG tool for AI coding agents.
+- I will develop it on Windows using Claude Code, but it will ultimately run only on MacOS.
+- Keep paths, dependencies, scripts, and runtime behavior compatible with macOS.
+- The RAG system must act as an on-demand project memory for AI agents.
+- It should ingest approved documents, extract content, create meaningful chunks, generate embeddings locally, and store chunks and metadata in a vector database.
+- Use Qdrant locally as the initial vector database and use a local embedding model.
+- Retrieval should combine semantic search, exact identifiers, and metadata filters.
+- Return compact, structured evidence with source paths, sections, and citations.
+- The AI coding agent, not the RAG service, will reason and generate final answers.
+- Keep this tool separate from the Java repositories that it will support.
+- Repository paths and project scopes must be configurable, never hard-coded.
+- Start with local Markdown, TXT, PDF, and DOCX documents.
+- Build and validate a CLI first; add a read-only MCP interface later.
+- Make ingestion explicit, repeatable, idempotent, and safe for private documents.
+- Keep retrieval read-only and never expose arbitrary file, URL, or deletion access.
+- Work incrementally, implement only one testable milestone at a time, then stop.
+- Track progress and architectural decisions in docs/rag-implementation-plan.md
+- Explain commands and machine changes because I am not experienced with Python.
+- First inspect this repository and propose the architecture and plan without installing anything.
+
+An additional requirements to the plan:
+- First ingestion must accept either an approved local file path or a SharePoint URL through a Python CLI or locally running app. SharePoint access must use secure authentication and an allowlist, not unrestricted URL downloading. Keep source connectors separate from document parsing, chunking, and indexing.
+- Second, the RAG service should start and stop on demand while keeping its index persistent. Provide simple start, status, and stop commands. The AI agent may recommend starting or stopping it, but must explain the command and ask me first.
+- Third, work one prompt and one testable milestone at a time. Never continue automatically. After each milestone, test it, update the implementation plan, summarize the result, and stop for my next instruction.
+
+For now, please confirm your understanding then if your ready, ask me to proceed in generating the docs/rag-implementation-plan.md that will cover everything that I've mentioned.

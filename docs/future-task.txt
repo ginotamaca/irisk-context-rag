@@ -1,0 +1,12 @@
+High level changes from what I have in mind.
+- We will have a UI for the rag so that Business Analysts can also use it manually.
+- The UI is simple only to use by the BAs. I think we can use chakra ui for the ui components (or suggest me a better alternative).
+- I don't know how it works but I'm planning to use React for the UI then python for the backend.
+- Do we need to expose now an API?
+- Again, the purpose of the RAG is to help AI agents to fetch additional relevant context.
+- We will still need to setup mcp for this though so AI agents can connect.
+- Maybe it will not be an on demand start and stop application. We will deploy it in a linux server.
+- The very core functionality of the rag (chunking, retrieval) should STILL be working correctly as expected.
+- I want a python script that will run the UI and backend if I test it locally on Mac.
+- I want to have some config file so that it will just read the configuration there without me retyping PROJECT=, DOCS= blah blah (if this is still applicable).
+- The python script is the one that will read the config file at start up.

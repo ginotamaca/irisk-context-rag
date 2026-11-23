@@ -1,0 +1,5 @@
+# The tool runs on macOS, so every text file uses LF even when edited on Windows.
+* text=auto eol=lf
+
+*.pdf binary
+*.docx binary

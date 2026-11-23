@@ -1,0 +1,30 @@
+# Example questions for `irisk-rag evaluate`. Copy this file to eval/<project>.toml in the folder
+# that `irisk-rag doctor` shows as "home", then replace the examples with your own questions. Your
+# real questions stay there, never in this repo.
+#
+# One [[query]] per question:
+#   text    the question, as you or an agent would ask it.
+#   expect  the documents that answer it, written as search shows their paths. A folder counts for
+#           every document in it, so older versions of a document kept side by side all count.
+#           Search shows only the newest of near-identical versions, so list each version that
+#           answers the question, or only the one that does.
+#
+# Leave expect empty for a question your documents don't answer. Those show how similar a wrong
+# result can look, which helps choose a similarity cut-off. Aim for about 15 to 30 questions, a
+# few of them without an answer.
+
+[[query]]
+text = "How are failed card payments retried?"
+expect = ["architecture/payments.md"]
+
+[[query]]
+text = "Which class schedules the payment retries, and how often does it run?"
+expect = ["architecture/payments.md", "decisions/retries"]
+
+[[query]]
+text = "What does error ERR-4012 mean?"
+expect = ["support/error-codes.pdf"]
+
+[[query]]
+text = "What is the office wifi password?"
+expect = []

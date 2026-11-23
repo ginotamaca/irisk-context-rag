@@ -1,0 +1,17 @@
+# Python environment and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.cache/
+dist/
+build/
+
+# macOS
+.DS_Store
+
+# Real config and secrets never belong in this repo. Only config.example.toml is committed.
+config.toml
+.env
+.env.*
