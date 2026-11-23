@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| **Last updated** | 2026-11-18 |
-| **Status** | Approved by Gino on 2026-11-13. M9 of the [original plan](rag-implementation-plan.md) closed on 2026-11-18 (FD1). |
-| **Next step** | M9a's Mac check in the original plan. M9a was built on Windows on 2026-11-18: it merges near-identical results (D28) and so changes search and the evidence format (`schema_version` 2). Then F1. |
+| **Last updated** | 2026-11-24 |
+| **Status** | Approved by Gino on 2026-11-13. M9 of the [original plan](rag-implementation-plan.md) closed on 2026-11-18 (FD1), and M9a on 2026-11-24: it merges near-identical results (D28), so the evidence format is at `schema_version` 2. |
+| **Next step** | F1, which starts with Gino's check in Graph Explorer. |
 | **Reminder** | Access is open, with no sign-in, until the security milestone (section 9). F8 includes a step-by-step deployment guide for the IT person who deploys the app. |
 | **Source of requirements** | [`docs/future-task.txt`](future-task.txt) and Gino's answers on 2026-11-13 (section 3) |
 | **Builds on** | M1 to M9a of [`rag-implementation-plan.md`](rag-implementation-plan.md), which stays the record of the core |
@@ -282,4 +282,5 @@ Company SSO sign-in for the UI, personal tokens for agents, and optionally acces
 | Milestone | Status | Date | Result |
 |---|---|---|---|
 | F0: Plan | Approved | 2026-11-13 | Written from `future-task.txt` and Gino's answers: close M9 first, BAs only search, Gino's SSO token and then a shared account, an hourly sync of changes through delta, open access for now, and a company Linux server deployed by IT. Graph's delta documentation checked: it runs per library and tracks items by ID. Gino asked that the UI, backend and SharePoint retrieval with his SSO token work on the Mac before any server work, so F7 waits for F1 to F6. He approved the plan and the stack (FD7 to FD9) the same day. Nothing installed. |
-| F1 to F8 | Not started | | |
+| F1: SharePoint API check and sign-in | Started | 2026-11-24 | Waiting on Gino's Graph Explorer check and FQ2. Nothing installed. |
+| F2 to F8 | Not started | | |
