@@ -119,7 +119,7 @@ def _source(payload: Mapping[str, Any]) -> Source:
     return Source(
         type=str(payload.get(schema.SOURCE_TYPE, "")),
         path=str(payload.get(schema.PATH, "")),
-        url=None,  # SharePoint sources add their web URL in M11.
+        url=_optional_str(payload.get(schema.URL)),  # The SharePoint link of a synced file.
         version=f"sha256:{payload.get(schema.CONTENT_SHA256, '')}",
         modified_at=_optional_str(payload.get(schema.MODIFIED_AT)),
         ingested_at=_optional_str(payload.get(schema.INGESTED_AT)),

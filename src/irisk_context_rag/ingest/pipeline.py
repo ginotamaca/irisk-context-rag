@@ -102,9 +102,10 @@ def pipeline_fingerprint(
 class Outcome(StrEnum):
     INDEXED = "indexed"
     UNCHANGED = "unchanged"
-    DETAILS_UPDATED = "details updated"  # Same content; only its path, date or tags changed.
+    DETAILS_UPDATED = "details updated"  # Same content; only its path, date, tags or link changed.
     FAILED = "failed"
-    MISSING = "missing"  # Only from --refresh: an indexed source that can't be found or approved.
+    MISSING = "missing"  # An indexed source that can't be found or approved, and stays indexed.
+    REMOVED = "removed"  # Only from sync: a file gone from its synced folder.
 
 
 @dataclass(frozen=True)
@@ -147,6 +148,7 @@ def _document_fields(item: SourceItem, tags: Sequence[str]) -> dict[str, Any]:
         schema.PATH_PARTS: schema.path_parts(item.display_path),
         schema.MODIFIED_AT: _utc_text(item.modified_at),
         schema.TAGS: list(tags),
+        schema.URL: item.web_url,
     }
 
 
@@ -222,8 +224,20 @@ def ingest_document(
         and previous.content_sha256 == fetched.sha256
         and previous.fingerprint == fingerprint
     ):
-        details = (current.locator, current.display_path, fields[schema.MODIFIED_AT], tags)
-        recorded = (previous.locator, previous.display_path, previous.modified_at, previous.tags)
+        details = (
+            current.locator,
+            current.display_path,
+            fields[schema.MODIFIED_AT],
+            tags,
+            current.web_url,
+        )
+        recorded = (
+            previous.locator,
+            previous.display_path,
+            previous.modified_at,
+            previous.tags,
+            previous.web_url,
+        )
         if details == recorded and kept_tags == previous.extra_tags:
             return DocumentResult(
                 Outcome.UNCHANGED,
@@ -241,6 +255,7 @@ def ingest_document(
             modified_at=fields[schema.MODIFIED_AT],
             extra_tags=kept_tags,
             tags=tags,
+            web_url=current.web_url,
         )
         return DocumentResult(
             Outcome.DETAILS_UPDATED,
@@ -292,6 +307,7 @@ def ingest_document(
             status=PENDING,
             chunk_count=len(points),
             indexed_at=None,
+            web_url=current.web_url,
         )
     )
     target.writer.upsert(target.collection, points)
@@ -345,10 +361,11 @@ def _tally(results: Counter[Outcome]) -> RunCounts:
         details_updated=results[Outcome.DETAILS_UPDATED],
         failed=results[Outcome.FAILED],
         missing=results[Outcome.MISSING],
+        removed=results[Outcome.REMOVED],
     )
 
 
-def _recorded_run(
+def recorded_run(
     manifest: Manifest,
     project_id: str,
     command: str,
@@ -385,7 +402,7 @@ def run_ingest(
         lambda item=item: ingest_document(item, connector, scope, target, project_tags, extra_tags)
         for item in items
     )
-    return _recorded_run(target.manifest, scope.project_id, "ingest", steps, report)
+    return recorded_run(target.manifest, scope.project_id, "ingest", steps, report)
 
 
 def run_refresh(
@@ -399,10 +416,10 @@ def run_refresh(
         lambda record=record: refresh_document(record, scope, target, project_tags)
         for record in records
     )
-    return _recorded_run(target.manifest, scope.project_id, "refresh", steps, report)
+    return recorded_run(target.manifest, scope.project_id, "refresh", steps, report)
 
 
-def remove_document(
+def purge_document(
     project_id: str, document_id: str, writer: IndexWriter, manifest: Manifest
 ) -> list[str]:
     """Delete a document's chunks from every collection, then forget it. Return the collections.
@@ -410,10 +427,18 @@ def remove_document(
     The chunks go first: if this stops part way, the manifest still lists the document, so running
     the removal again finishes it.
     """
-    run_id = manifest.start_run(project_id, "remove")
     collections = writer.collections()
     for collection in collections:
         writer.delete_document(collection, project_id, document_id)
     manifest.remove(project_id, document_id)
+    return collections
+
+
+def remove_document(
+    project_id: str, document_id: str, writer: IndexWriter, manifest: Manifest
+) -> list[str]:
+    """Remove one document, as `sources remove` does, recording it as a run of its own."""
+    run_id = manifest.start_run(project_id, "remove")
+    collections = purge_document(project_id, document_id, writer, manifest)
     manifest.finish_run(run_id, "completed", RunCounts(removed=1))
     return collections

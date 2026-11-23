@@ -2,11 +2,12 @@ import os
 import sqlite3
 import stat
 import sys
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import pytest
 
+from irisk_context_rag.index import manifest as manifest_module
 from irisk_context_rag.index.manifest import (
     COMPLETE,
     PENDING,
@@ -85,6 +86,46 @@ class TestOpening:
         with pytest.raises(ManifestError, match="hasn't been set up"):
             open_manifest_read_only(state)
 
+    def make_format_1(self, state: Path) -> None:
+        """A manifest as the tool made it before F1, holding one record."""
+        state.mkdir()
+        connection = sqlite3.connect(manifest_path(state))
+        schema = manifest_module._SCHEMA.replace("    web_url TEXT,\n", "")
+        connection.executescript(f"BEGIN; {schema} PRAGMA user_version = 1; COMMIT;")
+        values = {**asdict(RECORD), "extra_tags": '["payments"]', "tags": '["a", "b"]'}
+        values.pop("web_url")
+        columns = ", ".join(values)
+        marks = ", ".join("?" for _ in values)
+        with connection:
+            connection.execute(
+                f"INSERT INTO documents ({columns}) VALUES ({marks})", list(values.values())
+            )
+        connection.close()
+
+    def test_a_format_1_manifest_is_read_without_changing_it(self, state: Path) -> None:
+        self.make_format_1(state)
+        manifest = open_manifest_read_only(state)
+        assert manifest is not None
+        [record] = manifest.documents(RECORD.collection, RECORD.project_id)
+        manifest.close()
+        assert record.web_url is None and record.display_path == "guide.md"
+        connection = sqlite3.connect(manifest_path(state))
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
+        connection.close()
+
+    def test_opening_a_format_1_manifest_to_write_upgrades_it(self, state: Path) -> None:
+        self.make_format_1(state)
+        manifest = open_manifest(state)
+        [record] = manifest.documents(RECORD.collection, RECORD.project_id)
+        assert record.web_url is None
+        manifest.mark_pending(replace(RECORD, web_url="https://example.sharepoint.com/a"))
+        stored = manifest.get(RECORD.collection, RECORD.document_id)
+        assert stored is not None and stored.web_url == "https://example.sharepoint.com/a"
+        manifest.close()
+        connection = sqlite3.connect(manifest_path(state))
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
+        connection.close()
+
     def test_a_read_only_connection_can_t_write(self, state: Path) -> None:
         open_manifest(state).close()
         manifest = open_manifest_read_only(state)
@@ -137,6 +178,23 @@ class TestDocuments:
             extra_tags=(),
             tags=("architecture",),
         )
+        manifest.close()
+
+    def test_a_link_is_a_detail_too(self, state: Path) -> None:
+        manifest = open_manifest(state)
+        manifest.mark_pending(RECORD)
+        link = "https://example.sharepoint.com/sites/Demo/guide.md"
+        manifest.update_details(
+            RECORD.collection,
+            RECORD.document_id,
+            locator=RECORD.locator,
+            display_path=RECORD.display_path,
+            modified_at=RECORD.modified_at,
+            extra_tags=RECORD.extra_tags,
+            tags=RECORD.tags,
+            web_url=link,
+        )
+        assert manifest.get(RECORD.collection, RECORD.document_id) == replace(RECORD, web_url=link)
         manifest.close()
 
     def test_documents_are_listed_by_project_and_collection(self, state: Path) -> None:
@@ -202,6 +260,19 @@ class TestDocuments:
 
 
 class TestRuns:
+    def test_the_last_run_of_one_command(self, state: Path) -> None:
+        manifest = open_manifest(state)
+        assert manifest.last_run("sync") is None
+        sync = manifest.start_run("demo", "sync")
+        manifest.finish_run(sync, "completed", RunCounts(indexed=1, removed=2))
+        manifest.finish_run(manifest.start_run("demo", "ingest"), "completed", RunCounts())
+        last_sync = manifest.last_run("sync")
+        assert last_sync is not None
+        assert (last_sync.command, last_sync.counts) == ("sync", RunCounts(indexed=1, removed=2))
+        last = manifest.last_run()
+        assert last is not None and last.command == "ingest"
+        manifest.close()
+
     def test_the_last_run_is_reported(self, state: Path) -> None:
         manifest = open_manifest(state)
         assert manifest.last_run() is None

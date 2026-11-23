@@ -55,6 +55,7 @@ from irisk_context_rag.index.manifest import (
     Manifest,
     ManifestError,
     RunCounts,
+    RunRecord,
     open_manifest,
     open_manifest_read_only,
 )
@@ -121,6 +122,14 @@ from irisk_context_rag.service.setup import (
     binary_intact,
     install_qdrant,
     this_machine_asset,
+)
+from irisk_context_rag.sync.folders import COMMAND as SYNC_COMMAND
+from irisk_context_rag.sync.folders import (
+    FolderPlan,
+    Hold,
+    outermost_folders,
+    plan_folder,
+    run_sync,
 )
 
 if TYPE_CHECKING:
@@ -408,7 +417,9 @@ def _report_result(project: str) -> Callable[[DocumentResult], None]:
         elif outcome == Outcome.UNCHANGED:
             typer.echo(f"  unchanged  {name}")
         elif outcome == Outcome.DETAILS_UPDATED:
-            typer.echo(f"  updated    {name}: same content, new path, date or tags")
+            typer.echo(f"  updated    {name}: same content, new path, date, tags or link")
+        elif outcome == Outcome.REMOVED:
+            typer.echo(f"  removed    {name}: {result.reason}")
         elif outcome == Outcome.FAILED:
             typer.echo(f"  failed     {name}: {result.reason}")
             if result.previous_status == COMPLETE:
@@ -432,6 +443,7 @@ def _summary(counts: RunCounts, refused: int) -> str:
         f"{counts.indexed} indexed",
         f"{counts.unchanged} unchanged",
         *([f"{counts.details_updated} updated"] if counts.details_updated else []),
+        *([f"{counts.removed} removed"] if counts.removed else []),
         f"{counts.failed} failed",
         *([f"{counts.missing} missing"] if counts.missing else []),
         *([f"{refused} refused"] if refused else []),
@@ -605,6 +617,225 @@ class _LockedRun:
             raise typer.Exit(code=130) from None
 
 
+@app.command()
+def sync(
+    project: Annotated[
+        str | None,
+        typer.Option(
+            "--project",
+            help="Project ID from the config. Without it, every project with synced folders.",
+            show_default=False,
+        ),
+    ] = None,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run", help="Report what a sync would index and remove, without reading content."
+        ),
+    ] = False,
+) -> None:
+    """Bring the index in step with the folders the OneDrive app syncs from SharePoint: index new
+    and changed files, and remove those deleted there. It only reads the folders."""
+    _, config = _load_config_or_exit()
+    scopes = _synced_projects(config, project)
+    if dry_run:
+        _sync_dry_run(scopes, config)
+    else:
+        _sync(scopes, config)
+
+
+def _synced_projects(config: AppConfig, project: str | None) -> list[ProjectScope]:
+    if project is not None:
+        try:
+            scope = config.scope_for(project)
+        except ConfigError as exc:
+            typer.echo(f"{exc}\nNothing was read or written.", err=True)
+            raise typer.Exit(code=1) from None
+        if not scope.synced_folders:
+            typer.echo(
+                f"Project '{project}' has no synced_folders in the config. "
+                "Nothing was read or written.",
+                err=True,
+            )
+            raise typer.Exit(code=1)
+        return [scope]
+    scopes = [
+        config.scope_for(name)
+        for name in sorted(config.projects)
+        if config.projects[name].synced_folders
+    ]
+    if not scopes:
+        typer.echo(
+            "No project has synced_folders in the config. Nothing was read or written.", err=True
+        )
+        raise typer.Exit(code=1)
+    return scopes
+
+
+def _print_folder(plan: FolderPlan, project: str, *, dry_run: bool) -> None:
+    typer.echo(f"\nFolder: {_printable(str(plan.folder.local))}")
+    if plan.hold == Hold.NOT_FOUND:
+        effect = (
+            "A sync would index or remove nothing" if dry_run else "Nothing was indexed or removed"
+        )
+        typer.echo(
+            f"  Not found. {effect} from it. Check that the OneDrive app is running, "
+            "signed in and still syncing it."
+        )
+    elif plan.hold == Hold.NO_FILES:
+        effect = "a sync would remove nothing" if dry_run else "nothing was removed"
+        typer.echo(
+            f"  It has no file to index, while {plan.indexed} document(s) from it are indexed, "
+            f"so {effect}. The OneDrive app may be signed out or still loading the folder. If the "
+            "files really were deleted in SharePoint, remove their documents one by one with:\n"
+            f"  irisk-rag sources remove <document-id> --project {project}"
+        )
+
+
+def _print_plan_preview(plan: FolderPlan) -> None:
+    """What a sync would do, for --dry-run. New files are listed; known ones are only counted."""
+    accepted = len(plan.resolution.accepted)
+    typer.echo(f"  Accepted: {accepted} file(s), {len(plan.new)} of them not indexed yet")
+    for item in plan.new:
+        typer.echo(f"    {_printable(item.display_path)} ({_format_size(item.size_bytes)})")
+    if accepted - len(plan.new):
+        typer.echo(
+            f"  Already indexed: {accepted - len(plan.new)}, checked for changes when syncing"
+        )
+    if plan.gone:
+        typer.echo(f"  Would remove ({len(plan.gone)}):")
+        for record in plan.gone:
+            typer.echo(f"    {_printable(record.display_path)}: no longer in the folder")
+    if plan.not_accepted:
+        typer.echo(f"  Would stay indexed, though no longer accepted ({len(plan.not_accepted)}):")
+        for record, reason in plan.not_accepted:
+            typer.echo(f"    {_printable(record.display_path)}: {reason}")
+
+
+def _print_refused_in(plans: list[FolderPlan]) -> int:
+    refused = [source for plan in plans for source in plan.resolution.refused]
+    _print_refused(Resolution(refused=tuple(refused)))
+    return len(refused)
+
+
+def _sync_dry_run(scopes: list[ProjectScope], config: AppConfig) -> None:
+    collection = collection_name(_model_set(config.embedding))
+    manifest = _read_manifest_or_exit(_service_paths())
+    try:
+        for scope in scopes:
+            project = scope.project_id
+            records = manifest.documents(collection, project) if manifest is not None else []
+            typer.echo(
+                f"Dry run for project '{project}'. No content was read and nothing was written."
+            )
+            plans = [plan_folder(folder, scope, records) for folder in outermost_folders(scope)]
+            for plan in plans:
+                _print_folder(plan, project, dry_run=True)
+                if plan.hold is None:
+                    _print_plan_preview(plan)
+            _print_refused_in(plans)
+            typer.echo("")
+    except ManifestError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from None
+    finally:
+        if manifest is not None:
+            manifest.close()
+
+
+def _sync(scopes: list[ProjectScope], config: AppConfig) -> None:
+    paths = _service_paths()
+    models = _model_set(config.embedding)
+    # Checked before any document is read. Sync never starts the service: Gino decides that.
+    client = _open_writer_or_exit(paths, "Nothing was read or written.")
+    try:
+        try:
+            check_ready(models_dir(), models)
+        except ModelsNotReadyError as exc:
+            typer.echo(f"{exc}. Nothing was read or written.", err=True)
+            raise typer.Exit(code=1) from None
+        needs_attention = _LockedSync(client, paths, models, config).execute(scopes)
+    finally:
+        client.close()
+    if needs_attention:
+        raise typer.Exit(code=1)
+
+
+@dataclass(frozen=True)
+class _LockedSync:
+    client: "QdrantClient"
+    paths: ServicePaths
+    models: ModelSet
+    config: AppConfig
+
+    def execute(self, scopes: list[ProjectScope]) -> bool:
+        """Sync each project while holding the ingest lock. Return whether anything failed or a
+        folder was held back, so the exit code can say so."""
+        collection = collection_name(self.models)
+        try:
+            with IngestLock(self.paths.state):
+                typer.echo("Syncing. Loading the embedding models...")
+                embedder = load_embedder(models_dir(), self.models)
+                writer = IndexWriter(self.client)
+                if writer.ensure_collection(collection, self.models, embedder.dimensions):
+                    typer.echo(f"Created the collection {collection} in Qdrant.")
+                manifest = open_manifest(self.paths.state)
+                try:
+                    target = IndexTarget(
+                        writer,
+                        manifest,
+                        collection,
+                        self.models,
+                        embedder,
+                        self.config.limits.parse_timeout_seconds,
+                    )
+                    attention = False
+                    for scope in scopes:
+                        attention |= self._sync_project(scope, target)
+                    return attention
+                finally:
+                    manifest.close()
+        except (LockBusyError, ModelsNotReadyError, IndexMismatchError) as exc:
+            typer.echo(f"{exc}. Nothing was synced.", err=True)
+            raise typer.Exit(code=1) from None
+        except (IndexWriteError, ManifestError) as exc:
+            typer.echo(
+                f"{exc}.\nThe sync stopped. Running it again finishes the job: documents already "
+                "indexed are skipped. To check the service: irisk-rag status",
+                err=True,
+            )
+            raise typer.Exit(code=1) from None
+        except KeyboardInterrupt:
+            typer.echo("\nStopped. Running the sync again finishes the job.", err=True)
+            raise typer.Exit(code=130) from None
+
+    def _sync_project(self, scope: ProjectScope, target: IndexTarget) -> bool:
+        project = scope.project_id
+        records = target.manifest.documents(target.collection, project)
+        plans = [plan_folder(folder, scope, records) for folder in outermost_folders(scope)]
+        typer.echo(f"\nProject '{project}': {len(plans)} synced folder(s).")
+        report = _report_result(project)
+        chunks: list[int] = []
+
+        def counted(result: DocumentResult) -> None:
+            if result.outcome == Outcome.INDEXED:
+                chunks.append(result.chunks)
+            report(result)
+
+        def heading(plan: FolderPlan) -> None:
+            _print_folder(plan, project, dry_run=False)
+
+        start = time.monotonic()
+        counts = run_sync(
+            plans, scope, target, self.config.projects[project].tags, counted, heading
+        )
+        elapsed = time.monotonic() - start
+        refused = _print_refused_in(plans)
+        typer.echo(f"\n{_summary(counts, refused)}")
+        _print_run_report(_RunReport(counts, sum(chunks), elapsed))
+        return bool(counts.failed) or any(plan.hold is not None for plan in plans)
+
+
 _NOTHING_SEARCHED = "Nothing was searched."
 
 
@@ -679,6 +910,8 @@ def _print_evidence(evidence: Evidence) -> None:
         if result.also_in:  # The dates show why this copy was the one shown (D28).
             details.append(f"modified {result.source.modified_at or 'unknown'}")
         typer.echo(f"    {_printable('; '.join(details))}")
+        if result.source.url:
+            typer.echo(f"    open in SharePoint: {_printable(result.source.url)}")
         for copy in result.also_in:
             typer.echo(
                 f"    also in {_printable(copy.source.path)}, nearly the same text; "
@@ -1154,6 +1387,7 @@ def _print_document_counts(paths: ServicePaths, models: ModelSet) -> None:
         try:
             counts = manifest.document_counts(collection_name(models))
             last = manifest.last_run()
+            last_sync = manifest.last_run(SYNC_COMMAND)
         finally:
             manifest.close()
     except ManifestError as exc:
@@ -1165,9 +1399,18 @@ def _print_document_counts(paths: ServicePaths, models: ModelSet) -> None:
         unfinished = f", and {pending} not finished: run the ingest again" if pending else ""
         typer.echo(f"  documents: {complete} in project {project}{unfinished}")
     if last is not None:
-        when = last.started_at.replace("T", " ").replace("Z", " UTC")
-        ending = "completed" if last.outcome == "completed" else "stopped before it finished"
-        typer.echo(f"  last change: {last.command} in project {last.project_id}, {when}, {ending}")
+        typer.echo(f"  last change: {last.command} in project {last.project_id}, {_run_text(last)}")
+    if last_sync is not None:
+        counts_text = _summary(last_sync.counts, 0).removeprefix("Done: ").removesuffix(".")
+        typer.echo(
+            f"  last sync: project {last_sync.project_id}, {_run_text(last_sync)}: {counts_text}"
+        )
+
+
+def _run_text(run: RunRecord) -> str:
+    when = run.started_at.replace("T", " ").replace("Z", " UTC")
+    ending = "completed" if run.outcome == "completed" else "stopped before it finished"
+    return f"{when}, {ending}"
 
 
 def _print_chunk_counts(paths: ServicePaths) -> None:
@@ -1308,6 +1551,8 @@ def sources_list(
             state = "not finished: run the ingest again"
         typer.echo(f"\n  {record.document_id}  {record.chunk_count} chunk(s), {state}")
         typer.echo(f"    {_printable(record.source_key)}")
+        if record.web_url:
+            typer.echo(f"    in SharePoint: {_printable(record.web_url)}")
         if record.tags:
             typer.echo(f"    tags: {', '.join(record.tags)}")
 

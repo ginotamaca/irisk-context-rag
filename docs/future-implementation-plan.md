@@ -4,7 +4,7 @@
 |---|---|
 | **Last updated** | 2026-11-24 |
 | **Status** | Approved by Gino on 2026-11-13, and reordered with his approval on 2026-11-24 (FD11): the proof of concept reads SharePoint through folders the OneDrive app syncs to the Mac, and Graph comes after it. M9 of the [original plan](rag-implementation-plan.md) closed on 2026-11-18 (FD1), and M9a on 2026-11-24: it merges near-identical results (D28), so the evidence format is at `schema_version` 2. |
-| **Next step** | F1, which starts with Gino checking that the OneDrive app syncs an approved folder to the Mac. |
+| **Next step** | F2. F1 was built on Windows on 2026-11-24, and its Mac check is owed (Pending Mac checks). |
 | **Reminder** | Access is open, with no sign-in, until the security milestone (section 9). F9 includes a step-by-step deployment guide for the IT person who deploys the app. |
 | **Source of requirements** | [`docs/future-task.txt`](future-task.txt) and Gino's answers on 2026-11-13 and 2026-11-24 (section 3) |
 | **Builds on** | M1 to M9a of [`rag-implementation-plan.md`](rag-implementation-plan.md), which stays the record of the core |
@@ -110,8 +110,8 @@ READ PATH (read-only Qdrant key, no connector, pipeline or writer code)
 
 - The OneDrive app syncs each approved SharePoint folder to the Mac with Gino's SSO, under `~/Library/CloudStorage/`. The tool reads those files as it reads any local root, with the same approval rules, and never writes to them. The sync is two-way, so a file changed or deleted in that folder changes in SharePoint too: the folder has to be treated as SharePoint itself, not as a copy.
 - Config pairs each synced folder with the SharePoint URL it mirrors (section 5). A file's link is that URL plus the file's path inside the folder. The URL only builds links, and nothing fetches it.
-- One sync run ingests the paired folders. New and changed files go through the pipeline, unchanged ones are skipped as in section 5 of the original plan, and an indexed file that's gone from its folder is removed.
-- A folder that's missing, or lists no files while the index holds some, removes nothing, and the run reports it. A signed-out or stopped OneDrive would otherwise look as if every file had been deleted.
+- One sync run ingests the paired folders. New and changed files go through the pipeline, unchanged ones are skipped as in section 5 of the original plan, and an indexed file that's gone from its folder is removed. A file that's still there but no longer accepted, such as one over the size limit, stays indexed and is reported, as `--refresh` does.
+- A folder that's missing, or has no file to accept while documents from it are indexed, removes nothing, and the run reports it and exits with code 1. A signed-out or stopped OneDrive would otherwise look as if every file had been deleted. Finder's `.DS_Store` doesn't count as a file to accept.
 - The stable key stays the local path (D16), so a renamed or moved file is removed and indexed again under a new ID. Graph's `driveId/itemId` avoids that from F6.
 - OneDrive may keep a file in the cloud until something opens it. Reading it makes OneDrive download it, which F1 checks on the Mac.
 - When a folder moves to Graph in F6, its documents' keys change, so they're indexed again once and their OneDrive records are removed.
@@ -151,7 +151,7 @@ client_id = ""
 ```
 
 - `sharepoint_allow` keeps its meaning: the folders whose files may be indexed through Graph. The Graph sync reads exactly these.
-- `synced_folders` pairs a folder the OneDrive app syncs with the SharePoint folder it mirrors. `local` follows the rules for local roots, and `sharepoint_url` the rules for `sharepoint_allow`. F1 settles the names and records the real path on the Mac.
+- `synced_folders` pairs a folder the OneDrive app syncs with the SharePoint folder it mirrors. `local` follows the rules for local roots, and `sharepoint_url` the rules for `sharepoint_allow`. Built in F1 with these names. The real path stays in Gino's config only.
 - Tokens, Qdrant keys and delta links never go in `config.toml`. They stay in `<home>/state/`, which is owner-only.
 - On the server, `IRISK_RAG_HOME` points at the data volume, and IT edits one `config.toml` there (F9).
 
@@ -225,6 +225,7 @@ The tools from section 9 of the original plan (`search_evidence`, `get_chunk`, `
 | FD9 | One `config.toml` with `default_project`, read by `serve`, `sync` and the CLI | No retyping project names or paths, as Gino asked | Decided 2026-11-13 |
 | FD10 | Embedding model on the server: `bge-small` or `bge-base` | Depends on the server's CPU (D4) | Open, F8 |
 | FD11 | The proof of concept reads SharePoint through folders the OneDrive app syncs to the Mac, ingested by the local connector. Graph follows the proof of concept, as F5 to F7, and comes before the server. | Gino can't create an Entra app registration, which the tool's own sign-in needs. The OneDrive app is Microsoft's, already allowed, and signs in with Gino's SSO, so the tool needs no registration, tokens or Graph calls, and its local ingestion is proven (M2 to M7). Limits: a rename counts as a new document (D16), the sync is two-way so the folder must be treated as SharePoint itself, and OneDrive has no Linux app, so the server still needs Graph and IT's registration. Rejected: borrowing another app's client ID, which gets around IT's restriction, and Graph Explorer's token, which expires in about an hour. | Decided 2026-11-24 |
+| FD12 | A synced file is a local document: its key stays its local path (D16) and `source.type` stays `local`. Its SharePoint link is a detail, stored with each chunk as `url` and in the manifest as `web_url`, and a link that appears or changes is updated in place, like a new path (D22). | It reuses the proven local path. A new folder URL, or a file first indexed through `local_roots`, gains its link without embedding again. The payload version stays 1, so nothing already indexed is embedded again. The manifest moves to format 2 to add `web_url`: the first `ingest` or `sync` upgrades it in place, and `status` and `sources list` read format 1 unchanged until then. | Proposed |
 
 ### Open questions for Gino
 
@@ -244,10 +245,11 @@ One per prompt, as in the original plan. Each lists its machine changes before a
 
 ### Pending Mac checks
 
-A milestone that closes on Windows adds its Mac check here, and every milestone summary lists what's still owed. Nothing is owed yet.
+A milestone that closes on Windows adds its Mac check here, and every milestone summary lists what's still owed.
 
 | From | What it proves | Status |
 |---|---|---|
+| F1 | Sync on the Mac, from a zip of the commit unpacked over `~/irisk-context-rag` so its `.cache` stays: `uv run pytest`, `-m models` and `-m qdrant`; `config validate` with the real synced folder; `sync --dry-run`, then `sync` of the folder's 373 cloud-only files, which makes OneDrive download them; a second `sync` that changes nothing; a search whose link opens the file in SharePoint; `status` showing the last sync; `evaluate` on questions about those documents; and, if Gino can upload to the folder, a test file added, changed, renamed and deleted in SharePoint, each followed by a sync | Not run |
 
 ### F1: OneDrive-synced folders
 
@@ -330,5 +332,5 @@ Company SSO sign-in for the UI, personal tokens for agents, and optionally acces
 |---|---|---|---|
 | F0: Plan | Approved | 2026-11-13 | Written from `future-task.txt` and Gino's answers: close M9 first, BAs only search, Gino's SSO token and then a shared account, an hourly sync of changes through delta, open access for now, and a company Linux server deployed by IT. Graph's delta documentation checked: it runs per library and tracks items by ID. Gino asked that the UI, backend and SharePoint retrieval with his SSO token work on the Mac before any server work, so F7 waits for F1 to F6. He approved the plan and the stack (FD7 to FD9) the same day. Nothing installed. |
 | F0a: Reorder | Approved | 2026-11-24 | Gino can't create an Entra app registration, which the tool's own sign-in needs (FQ2). So the proof of concept reads SharePoint through folders the OneDrive app syncs to the Mac (FD11), and Graph follows it. Milestones renumbered: F1 is new, F2 to F4 were F4 to F6, F5 to F7 were F1 to F3, and F8 and F9 were F7 and F8. The F0 row above uses the old numbers. Gino approved the new order the same day. Nothing installed. |
-| F1: OneDrive-synced folders | Not started | | |
+| F1: OneDrive-synced folders | Done on Windows, Mac check not run | 2026-11-24 | Gino's check: the Sync button worked, the OneDrive app signed in with his SSO, and the folder appeared in Finder under Locations with 373 files, all cloud-only. He keeps its path private, so it goes only in his config. FQ3's total across all approved folders wasn't given. Built: `synced_folders` in config, approved like local roots; each synced file's SharePoint link, encoded once, in the chunks (`url`), the manifest (`web_url`), evidence `source.url`, `search`, `show` and `sources list` (FD12); `irisk-rag sync [--project] [--dry-run]` as section 4 describes; the last sync in `status`; and manifest format 2, upgraded in place. A folder inside another is walked once. New architecture rules keep `sync/` from retrieval, MCP, the web layer and starting or stopping Qdrant, and a check proves the code that reads documents opens files read-only and changes none. No new dependencies. On Windows: 1127 offline tests pass with the same 14 skips, ruff is clean, and the lockfile is unchanged. `-m qdrant` and `-m models` weren't run here, because their downloads went with the lost `.cache/`; the Mac check runs them. A mutation check broke 16 rules: tests caught 15. The miss, that a sync only touches documents from its own folder, was hidden by the empty-folder guard in its test; the test now has a file in the folder, and all 16 are caught. |
 | F2 to F9 | Not started | | |

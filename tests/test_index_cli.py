@@ -145,7 +145,7 @@ class TestIngest:
         ((payload, _),) = service.points().values()
         assert payload[schema.TAGS] == ["payments", "retries"]
         changed = ingest(str(approved_root), "--tag", "payments")
-        assert "  updated    guide.md: same content, new path, date or tags" in changed.output
+        assert "  updated    guide.md: same content, new path, date, tags or link" in changed.output
         assert "Done: 0 indexed, 0 unchanged, 1 updated, 0 failed." in changed.output
 
     def test_without_tag_documents_keep_theirs(

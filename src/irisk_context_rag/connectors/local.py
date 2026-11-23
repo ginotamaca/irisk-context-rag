@@ -1,12 +1,18 @@
-"""Approve and read local files. Approval never opens a file: it uses names and metadata only."""
+"""Approve and read local files. Approval never opens a file: it uses names and metadata only.
+
+A project's synced folders, which the OneDrive app keeps in step with SharePoint (FD11), are
+approved folders like its local roots. A file in one also gets its SharePoint link.
+"""
 
 import hashlib
 import os
 import stat
 import unicodedata
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from pathlib import Path
+from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
 from irisk_context_rag.connectors.base import SourceRefusedError, looks_like_url
 from irisk_context_rag.models import (
@@ -34,12 +40,16 @@ REASON_TOO_LARGE = "larger than the configured size limit"
 
 # Applied when reading, to close the gap between approval and opening: no following a symlink
 # swapped in at the last moment, and no hanging on a named pipe. Not every flag exists on every OS.
-_READ_FLAGS = (
+# Read-only, which matters for synced folders: a change there would reach SharePoint.
+READ_FLAGS = (
     os.O_RDONLY
     | getattr(os, "O_NOFOLLOW", 0)
     | getattr(os, "O_NONBLOCK", 0)
     | getattr(os, "O_BINARY", 0)
 )
+
+# Characters a URL path segment may hold as they are (RFC 3986). Everything else is encoded.
+_PATH_SAFE = "!$&'()*+,;=:@"
 
 
 def _nfc(path: Path) -> Path:
@@ -47,14 +57,45 @@ def _nfc(path: Path) -> Path:
     return Path(unicodedata.normalize("NFC", str(path)))
 
 
-def _approved_roots(scope: ProjectScope) -> list[Path]:
-    roots = []
-    for root in scope.local_roots:
+def _resolved(folders: Sequence[Path]) -> list[Path]:
+    resolved = []
+    for folder in folders:
         try:
-            roots.append(root.resolve())
+            resolved.append(folder.resolve())
         except (OSError, RuntimeError):
-            continue  # A root that can't be resolved approves nothing.
-    return roots
+            continue  # A folder that can't be resolved approves nothing.
+    return resolved
+
+
+def _approved_roots(scope: ProjectScope) -> list[Path]:
+    return _resolved([*scope.local_roots, *(folder.local for folder in scope.synced_folders)])
+
+
+def sharepoint_link(folder_url: str, relative_parts: Sequence[str]) -> str:
+    """A file's address in SharePoint: its synced folder's URL, then its path in that folder.
+
+    The folder URL may be typed with spaces or copied from a browser with %20, so it's decoded once,
+    and then every part is encoded once.
+    """
+    parts = urlsplit(folder_url)
+    folder = [segment for segment in unquote(parts.path).split("/") if segment]
+    segments = (unicodedata.normalize("NFC", part) for part in [*folder, *relative_parts])
+    path = "/" + "/".join(quote(segment, safe=_PATH_SAFE) for segment in segments)
+    return urlunsplit(("https", parts.hostname or "", path, "", ""))
+
+
+def _web_url(path: Path, scope: ProjectScope) -> str | None:
+    """A synced file's SharePoint link, from the most specific synced folder holding it."""
+    normalized = _nfc(path)
+    matches = []
+    for folder in scope.synced_folders:
+        for root in _resolved([folder.local]):
+            if normalized.is_relative_to(_nfc(root)):
+                matches.append((len(root.parts), _nfc(root), folder.sharepoint_url))
+    if not matches:
+        return None
+    _, root, url = max(matches, key=lambda match: match[0])
+    return sharepoint_link(url, normalized.relative_to(root).parts)
 
 
 def _containing_root(path: Path, roots: list[Path]) -> Path | None:
@@ -108,12 +149,13 @@ def _approve_file(path: Path, root: Path, scope: ProjectScope) -> SourceItem:
         file_type=file_type,
         size_bytes=info.st_size,
         modified_at=datetime.fromtimestamp(info.st_mtime, tz=UTC),
+        web_url=_web_url(path, scope),
     )
 
 
 def _read_capped(path: Path, limit: int) -> bytes:
     try:
-        descriptor = os.open(path, _READ_FLAGS)
+        descriptor = os.open(path, READ_FLAGS)
         with os.fdopen(descriptor, "rb") as file:
             if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
                 raise SourceRefusedError(REASON_NOT_REGULAR)

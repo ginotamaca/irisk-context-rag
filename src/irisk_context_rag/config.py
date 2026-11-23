@@ -22,7 +22,7 @@ from pydantic import (
     model_validator,
 )
 
-from irisk_context_rag.models import ProjectScope
+from irisk_context_rag.models import ProjectScope, SyncedFolder
 
 APP_NAME = "irisk-context-rag"
 HOME_ENV_VAR = "IRISK_RAG_HOME"
@@ -145,9 +145,27 @@ class LimitsConfig(_StrictModel):
         return values
 
 
+class SyncedFolderConfig(_StrictModel):
+    """A folder the OneDrive app syncs from SharePoint, and the SharePoint folder it mirrors."""
+
+    local: Path
+    sharepoint_url: str
+
+    @field_validator("local", mode="before")
+    @classmethod
+    def _validate_local(cls, value: Any) -> Any:
+        return _check_local_root(value) if isinstance(value, str) else value
+
+    @field_validator("sharepoint_url")
+    @classmethod
+    def _validate_sharepoint_url(cls, value: str) -> str:
+        return _check_sharepoint_prefix(value)
+
+
 class ProjectConfig(_StrictModel):
     description: str = ""
     local_roots: list[Path] = []
+    synced_folders: list[SyncedFolderConfig] = []
     sharepoint_allow: list[str] = []
     tags: list[str] = []
 
@@ -170,8 +188,10 @@ class ProjectConfig(_StrictModel):
 
     @model_validator(mode="after")
     def _has_a_source(self) -> "ProjectConfig":
-        if not self.local_roots and not self.sharepoint_allow:
-            raise ValueError("must list at least one local root or SharePoint location")
+        if not self.local_roots and not self.synced_folders and not self.sharepoint_allow:
+            raise ValueError(
+                "must list at least one local root, synced folder or SharePoint location"
+            )
         return self
 
 
@@ -212,6 +232,10 @@ class AppConfig(_StrictModel):
             sharepoint_allow=tuple(project.sharepoint_allow),
             allowed_extensions=frozenset(self.limits.allowed_extensions),
             max_file_bytes=self.limits.max_file_mb * 1024 * 1024,
+            synced_folders=tuple(
+                SyncedFolder(folder.local, folder.sharepoint_url)
+                for folder in project.synced_folders
+            ),
         )
 
 
@@ -269,9 +293,17 @@ def load_config(path: Path) -> AppConfig:
 
 def config_warnings(config: AppConfig) -> list[str]:
     """Return problems that don't make the config invalid, such as a folder not created yet."""
-    return [
+    missing_roots = [
         f"projects.{name}.local_roots: folder doesn't exist yet: {root}"
         for name, project in config.projects.items()
         for root in project.local_roots
         if not root.is_dir()
     ]
+    missing_synced = [
+        f"projects.{name}.synced_folders: folder not found, so check the OneDrive app syncs it: "
+        f"{folder.local}"
+        for name, project in config.projects.items()
+        for folder in project.synced_folders
+        if not folder.local.is_dir()
+    ]
+    return missing_roots + missing_synced

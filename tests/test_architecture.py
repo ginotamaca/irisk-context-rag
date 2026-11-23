@@ -20,6 +20,12 @@ READ_PATH_NEVER_USES = (
     "index.manifest.open_manifest",
 )
 
+NEVER_STARTS_OR_STOPS = (
+    "service.setup",
+    "service.qdrant_process.start_service",
+    "service.qdrant_process.stop_service",
+)
+
 # Each key is a package, or a single module such as "index.reader".
 FORBIDDEN_IMPORTS = {
     "connectors": (
@@ -28,8 +34,10 @@ FORBIDDEN_IMPORTS = {
         "embedding",
         "index",
         "ingest",
+        "sync",
         "retrieval",
         "mcp_server",
+        "web",
     ),
     "parsing": (
         "connectors",
@@ -37,8 +45,10 @@ FORBIDDEN_IMPORTS = {
         "embedding",
         "index",
         "ingest",
+        "sync",
         "retrieval",
         "mcp_server",
+        "web",
     ),
     "chunking": (
         "connectors",
@@ -46,8 +56,10 @@ FORBIDDEN_IMPORTS = {
         "embedding",
         "index",
         "ingest",
+        "sync",
         "retrieval",
         "mcp_server",
+        "web",
     ),
     # Embedding turns text into vectors. The pipeline passes its token counter to the chunker.
     "embedding": (
@@ -56,8 +68,10 @@ FORBIDDEN_IMPORTS = {
         "chunking",
         "index",
         "ingest",
+        "sync",
         "retrieval",
         "mcp_server",
+        "web",
     ),
     # The service only runs Qdrant. It knows nothing about documents or what the index holds.
     "service": (
@@ -67,23 +81,35 @@ FORBIDDEN_IMPORTS = {
         "embedding",
         "index",
         "ingest",
+        "sync",
         "retrieval",
         "mcp_server",
+        "web",
     ),
-    "index": ("connectors", "parsing", "chunking", "ingest", "retrieval", "mcp_server"),
+    "index": ("connectors", "parsing", "chunking", "ingest", "sync", "retrieval", "mcp_server"),
     # Ingest writes to the index, but never installs, starts or stops Qdrant: Gino decides that.
-    "ingest": (
-        "retrieval",
-        "mcp_server",
-        "service.setup",
-        "service.qdrant_process.start_service",
-        "service.qdrant_process.stop_service",
-    ),
+    "ingest": ("sync", "retrieval", "mcp_server", "web", *NEVER_STARTS_OR_STOPS),
+    # A sync is an ingest that also removes, so it has the same limits (future plan, section 4).
+    "sync": ("retrieval", "mcp_server", "web", *NEVER_STARTS_OR_STOPS),
     # The read path holds only the read-only key (D10), and can't install, start or stop Qdrant.
     "index.reader": ("index.writer", *READ_PATH_NEVER_USES),
     # Retrieval may use chunking.identifiers on the query and index.reader, but no write path.
-    "retrieval": ("connectors", "parsing", "ingest", "index.writer", *READ_PATH_NEVER_USES),
-    "mcp_server": ("connectors", "parsing", "ingest", "index.writer", *READ_PATH_NEVER_USES),
+    "retrieval": (
+        "connectors",
+        "parsing",
+        "ingest",
+        "sync",
+        "index.writer",
+        *READ_PATH_NEVER_USES,
+    ),
+    "mcp_server": (
+        "connectors",
+        "parsing",
+        "ingest",
+        "sync",
+        "index.writer",
+        *READ_PATH_NEVER_USES,
+    ),
 }
 
 
@@ -151,6 +177,7 @@ def test_the_check_really_scans_each_built_package(package: str, module: str) ->
         ("service", f"{PACKAGE}.service.paths.ServicePaths"),
         ("ingest", f"{PACKAGE}.index.writer.IndexWriter"),
         ("retrieval", f"{PACKAGE}.index.manifest.open_manifest_read_only"),
+        ("sync", f"{PACKAGE}.ingest.pipeline.ingest_document"),
     ],
 )
 def test_the_check_really_scans_the_index_and_service(name: str, imports: str) -> None:
@@ -210,6 +237,14 @@ class TestTheCheckItself:
             ("retrieval", f"from {PACKAGE}.index.writer import IndexWriter\n"),
             ("retrieval", f"from {PACKAGE}.ingest.pipeline import remove_document\n"),
             ("mcp_server", f"from {PACKAGE}.index.manifest import open_manifest\n"),
+            ("sync", f"from {PACKAGE}.retrieval.search import search\n"),
+            ("sync", f"from {PACKAGE}.service.qdrant_process import start_service\n"),
+            ("sync", f"from {PACKAGE}.service.setup import install_qdrant\n"),
+            ("sync", f"from {PACKAGE}.web import app\n"),
+            ("ingest", f"from {PACKAGE}.sync.folders import run_sync\n"),
+            ("retrieval", f"from {PACKAGE}.sync.folders import run_sync\n"),
+            ("mcp_server", f"from {PACKAGE}.sync import folders\n"),
+            ("connectors", f"from {PACKAGE}.sync.folders import plan_folder\n"),
         ],
     )
     def test_catches_violations(self, tmp_path: Path, package: str, code: str) -> None:
@@ -253,7 +288,91 @@ class TestTheCheckItself:
             ("retrieval", f"from {PACKAGE}.index.manifest import open_manifest_read_only\n"),
             ("retrieval", f"from {PACKAGE}.index.schema import collection_name\n"),
             ("parsing", "import unicodedata\n"),
+            ("sync", f"from {PACKAGE}.ingest.pipeline import ingest_document\n"),
+            ("sync", f"from {PACKAGE}.connectors.local import LocalConnector\n"),
         ],
     )
     def test_allows_legitimate_imports(self, tmp_path: Path, package: str, code: str) -> None:
         assert self.scan(tmp_path, package, code) == []
+
+
+FILE_CHANGING_CALLS = frozenset(
+    {
+        "write_text", "write_bytes", "unlink", "rmdir", "rename", "touch", "mkdir", "makedirs",
+        "rmtree", "truncate", "remove", "symlink_to", "hardlink_to", "chmod", "utime",
+    }
+)  # fmt: skip
+
+
+def file_changes(path: Path) -> list[str]:
+    """Calls in a file that could change a file or folder: the ones above, and any open() with a
+    mode or flags other than reading."""
+    found = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+        if name in FILE_CHANGING_CALLS:
+            found.append(f"{path.name}: {name}()")
+        if name not in ("open", "fdopen"):
+            continue
+        mode = node.args[1] if len(node.args) > 1 else None
+        mode = next((kw.value for kw in node.keywords if kw.arg in ("mode", "flags")), mode)
+        reads = (
+            mode is None
+            or (isinstance(mode, ast.Constant) and mode.value in ("r", "rb"))
+            or (isinstance(mode, ast.Name) and mode.id == "READ_FLAGS")
+        )
+        if not reads:
+            found.append(f"{path.name}: {name}() that may write")
+    return found
+
+
+class TestSyncedFoldersAreOnlyRead:
+    """The OneDrive app syncs both ways, so a write to a synced folder would reach SharePoint."""
+
+    def test_the_connector_opens_files_read_only(self) -> None:
+        import os
+
+        from irisk_context_rag.connectors.local import READ_FLAGS
+
+        writing = os.O_WRONLY | os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_TRUNC
+        assert READ_FLAGS & writing == 0
+
+    @pytest.mark.parametrize("package", ["sync", "connectors"])
+    def test_code_that_reads_documents_changes_no_file(self, package: str) -> None:
+        files = files_of(SOURCE_ROOT, package)
+        assert files
+        assert [change for path in files for change in file_changes(path)] == []
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "open(path, 'w')\n",
+            "path.open(mode='a')\n",
+            "os.open(path, os.O_WRONLY)\n",
+            "os.fdopen(descriptor, 'r+b')\n",
+            "path.write_bytes(data)\n",
+            "path.unlink()\n",
+            "shutil.rmtree(folder)\n",
+        ],
+    )
+    def test_the_check_catches_a_write(self, tmp_path: Path, code: str) -> None:
+        module = tmp_path / "module.py"
+        module.write_text(code, encoding="utf-8")
+        assert file_changes(module) != []
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "open(path)\n",
+            "path.open('rb')\n",
+            "os.open(path, READ_FLAGS)\n",
+            "text.replace('a', 'b')\n",
+        ],
+    )
+    def test_the_check_allows_reading(self, tmp_path: Path, code: str) -> None:
+        module = tmp_path / "module.py"
+        module.write_text(code, encoding="utf-8")
+        assert file_changes(module) == []

@@ -22,12 +22,22 @@ allowed_extensions = [".md", ".txt", ".pdf", ".docx"]
 description = "Example scope. Replace with a real project."
 # Folders approved for ingestion. Each must be absolute or start with ~.
 local_roots = ["~/path/to/approved/docs"]
-# SharePoint locations approved for ingestion. Each must be https and include a path.
+# SharePoint locations approved for ingestion through Graph (F5 onward). Each must be https and
+# include a path.
 sharepoint_allow = ["https://example.sharepoint.com/sites/ExampleSite/Shared Documents/Approved"]
 # Tags on every document of this project, for search filters: lowercase letters, digits, - and _.
 tags = ["architecture"]
 
-# Filled in at milestone M10. These IDs are not secrets.
+# A folder the OneDrive app syncs from SharePoint, which `irisk-rag sync` keeps indexed. `local` is
+# where the folder is on this computer: in Finder, right-click it, hold Option and choose Copy as
+# Pathname. `sharepoint_url` is the same folder in SharePoint, used only to link each result to its
+# file. Repeat the section for each folder. The tool only reads the folder: the OneDrive app syncs
+# both ways, so a file deleted there is deleted in SharePoint too.
+[[projects.example-project.synced_folders]]
+local = "~/Library/CloudStorage/<OneDrive folder>/Approved"
+sharepoint_url = "https://example.sharepoint.com/sites/ExampleSite/Shared Documents/Approved"
+
+# Filled in at F5, for SharePoint through Graph. These IDs are not secrets.
 [sharepoint]
 tenant_id = ""
 client_id = ""

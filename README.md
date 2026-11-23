@@ -96,6 +96,21 @@ uv run irisk-rag sources remove <document-id> --project example-project    # ask
 
 `sources remove` takes the ID that `sources list` shows (its first 8 characters are enough), shows the file, and asks you to confirm. It deletes the document's chunks from the index, including any collection made with other models, and never touches the file itself. Search and the planned MCP interface can't remove anything. `irisk-rag status` also counts the indexed documents.
 
+## Syncing SharePoint folders
+
+The OneDrive app can sync a SharePoint folder to the Mac, signing in with your company account. List each synced folder under its project as `synced_folders` (see `config.example.toml`), with the folder's SharePoint address so results can link to their files. Then:
+
+```sh
+uv run irisk-rag sync --dry-run                      # what a sync would index and remove, reading no content
+uv run irisk-rag sync                                # every project with synced folders
+uv run irisk-rag sync --project example-project
+```
+
+- **What it does:** indexes new and changed files like `ingest`, and removes the documents of files that are no longer in the folder, which is how a file deleted in SharePoint leaves the index. Search results and `sources list` show each file's SharePoint link.
+- **Safety:** if a folder is missing, or has no file to index while documents from it are indexed, the sync removes nothing from it and exits with code 1. A signed-out OneDrive can look like that. A file that's still there but no longer accepted, such as one over the size limit, stays indexed and is reported.
+- **Renames:** a renamed or moved file is removed and indexed again as a new document.
+- **The folder is SharePoint itself:** the tool only reads it, but the OneDrive app syncs both ways, so deleting or editing a file there changes it in SharePoint too. To stop syncing, use **Stop sync** in the OneDrive app's settings, never delete the folder.
+
 ## Searching
 
 Search needs the models set up and the service running, and never starts the service itself. It's read-only: it uses the read-only Qdrant key, so it can't change the index.

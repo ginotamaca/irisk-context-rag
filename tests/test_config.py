@@ -40,10 +40,11 @@ class TestValidConfig:
         assert list(config.projects) == ["example-project"]
         assert config.limits.allowed_extensions == [".md", ".txt", ".pdf", ".docx"]
 
-    def test_example_config_warns_about_its_placeholder_folder(self) -> None:
+    def test_example_config_warns_about_its_placeholder_folders(self) -> None:
         warnings = config_warnings(load_config(REPO_ROOT / "config.example.toml"))
-        assert len(warnings) == 1
+        assert len(warnings) == 2
         assert "projects.example-project.local_roots" in warnings[0]
+        assert "projects.example-project.synced_folders" in warnings[1]
 
     def test_defaults_fill_optional_sections(self, tmp_path: Path, valid_config_text: str) -> None:
         config = load_text(tmp_path, valid_config_text)
@@ -92,7 +93,7 @@ class TestProjects:
 
     def test_project_without_sources_is_rejected(self, tmp_path: Path) -> None:
         message = problems_for(tmp_path, '[projects.demo]\ndescription = "nothing approved"\n')
-        assert "at least one local root or SharePoint location" in message
+        assert "at least one local root, synced folder or SharePoint location" in message
 
     @pytest.mark.parametrize("name", ["My Project", "UPPER", "-leading", "dots.in.name"])
     def test_bad_project_names_are_rejected(
@@ -158,6 +159,67 @@ class TestSharePointAllowlist:
     def test_bad_entries_are_rejected(self, tmp_path: Path, url: str, reason: str) -> None:
         message = problems_for(tmp_path, project_with(f'sharepoint_allow = ["{url}"]'))
         assert reason in message
+
+
+def synced_folder(local: str, url: str = "https://example.sharepoint.com/sites/Demo/Docs") -> str:
+    return (
+        f'[projects.demo]\n[[projects.demo.synced_folders]]\nlocal = "{local}"\n'
+        f'sharepoint_url = "{url}"\n'
+    )
+
+
+class TestSyncedFolders:
+    def test_a_project_can_have_only_synced_folders(self, tmp_path: Path) -> None:
+        folder = tmp_path / "OneDrive" / "Demo - Docs"
+        folder.mkdir(parents=True)
+        url = "https://example.sharepoint.com/sites/Demo/Shared Documents/Approved"
+        config = load_text(tmp_path, synced_folder(folder.as_posix(), url))
+        [synced] = config.projects["demo"].synced_folders
+        assert (synced.local, synced.sharepoint_url) == (folder, url)
+        assert config_warnings(config) == []
+        scope = config.scope_for("demo")
+        assert [(item.local, item.sharepoint_url) for item in scope.synced_folders] == [
+            (folder, url)
+        ]
+
+    def test_the_folder_follows_the_rules_for_local_roots(self, tmp_path: Path) -> None:
+        assert "must be an absolute path" in problems_for(tmp_path, synced_folder("docs"))
+        assert "must not contain '..'" in problems_for(
+            tmp_path, synced_folder(f"{tmp_path.as_posix()}/a/../b")
+        )
+        assert "too broad" in problems_for(tmp_path, synced_folder("~"))
+
+    @pytest.mark.parametrize(
+        ("url", "reason"),
+        [
+            ("http://example.sharepoint.com/sites/Demo", "must start with https://"),
+            ("https://example.sharepoint.com", "must include a site path"),
+            ("https://example.sharepoint.com/sites/Demo?web=1", "query or fragment"),
+            ("https://192.0.2.10/sites/Demo", "not an IP address"),
+        ],
+    )
+    def test_the_url_follows_the_rules_for_sharepoint_entries(
+        self, tmp_path: Path, url: str, reason: str
+    ) -> None:
+        message = problems_for(tmp_path, synced_folder(tmp_path.as_posix(), url))
+        assert "projects.demo.synced_folders.0.sharepoint_url" in message
+        assert reason in message
+
+    def test_unknown_or_missing_keys_are_rejected(self, tmp_path: Path) -> None:
+        text = (
+            f'[projects.demo]\n[[projects.demo.synced_folders]]\nlocal = "{tmp_path.as_posix()}"\n'
+            'url = "https://example.sharepoint.com/sites/Demo"\n'
+        )
+        message = problems_for(tmp_path, text)
+        assert "projects.demo.synced_folders.0.url: unknown setting" in message
+        assert "projects.demo.synced_folders.0.sharepoint_url: Field required" in message
+
+    def test_a_folder_not_synced_yet_gives_a_warning(self, tmp_path: Path) -> None:
+        missing = tmp_path / "not-synced-yet"
+        config = load_text(tmp_path, synced_folder(missing.as_posix()))
+        [warning] = config_warnings(config)
+        assert warning.startswith("projects.demo.synced_folders: folder not found")
+        assert "OneDrive" in warning
 
 
 class TestOtherSettings:

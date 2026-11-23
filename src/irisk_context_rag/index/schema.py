@@ -14,7 +14,9 @@ from irisk_context_rag.embedding.embedder import ModelSet
 COLLECTION_VERSION = 1
 
 # Raise this when the payload fields or the point IDs change. It's part of each document's pipeline
-# fingerprint, so the next ingest re-indexes every document.
+# fingerprint, so the next ingest re-indexes every document. F1 added URL without raising it: a
+# chunk without the field has no link, which is right for every chunk indexed before F1, and a link
+# that appears or changes later is updated in place, like a new path (D22), without embedding again.
 PAYLOAD_VERSION = 1
 
 COLLECTION_PREFIX = "irisk_chunks__"
@@ -40,6 +42,7 @@ DATETIME_FIELDS = (MODIFIED_AT,)
 # Payload fields that are only stored.
 TEXT = "text"
 PATH = "path"
+URL = "url"  # The file's SharePoint link, for a file in a synced folder (F1).
 CONTENT_SHA256 = "content_sha256"
 SECTION_PATH = "section_path"
 CHUNK_ORDINAL = "chunk_ordinal"

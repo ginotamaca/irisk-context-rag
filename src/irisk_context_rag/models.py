@@ -6,6 +6,14 @@ from pathlib import Path
 
 
 @dataclass(frozen=True)
+class SyncedFolder:
+    """A folder the OneDrive app keeps in step with a SharePoint folder (FD11)."""
+
+    local: Path
+    sharepoint_url: str  # Only builds links to files. Nothing fetches it.
+
+
+@dataclass(frozen=True)
 class ProjectScope:
     """What one project is allowed to ingest."""
 
@@ -14,6 +22,7 @@ class ProjectScope:
     sharepoint_allow: tuple[str, ...]
     allowed_extensions: frozenset[str]
     max_file_bytes: int
+    synced_folders: tuple[SyncedFolder, ...] = ()  # Approved like local roots.
 
 
 @dataclass(frozen=True)
@@ -27,6 +36,7 @@ class SourceItem:
     file_type: str  # Lowercase extension, such as ".md".
     size_bytes: int
     modified_at: datetime
+    web_url: str | None = None  # Where people open it in SharePoint, for a synced file.
 
 
 @dataclass(frozen=True)

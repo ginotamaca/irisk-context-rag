@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 MANIFEST_FILE = "manifest.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2 added web_url (F1).
 PENDING = "pending"
 COMPLETE = "complete"
 _BUSY_TIMEOUT_SECONDS = 30
@@ -43,6 +43,7 @@ CREATE TABLE documents (
     status TEXT NOT NULL CHECK (status IN ('pending', 'complete')),
     chunk_count INTEGER NOT NULL,
     indexed_at TEXT,
+    web_url TEXT,
     PRIMARY KEY (collection, document_id)
 );
 CREATE INDEX documents_by_project ON documents (project_id, collection);
@@ -90,6 +91,7 @@ class DocumentRecord:
     status: str
     chunk_count: int
     indexed_at: str | None
+    web_url: str | None = None  # Its SharePoint link, for a file in a synced folder.
 
     @property
     def complete(self) -> bool:
@@ -119,8 +121,11 @@ class RunRecord:
 _DOCUMENT_COLUMNS = (
     "collection, document_id, project_id, source_type, source_key, locator, display_path, "
     "file_type, size_bytes, modified_at, content_sha256, fingerprint, extra_tags, tags, status, "
-    "chunk_count, indexed_at"
+    "chunk_count, indexed_at, web_url"
 )
+# Format 1 had no web_url. Reading one needs no change to it, so status works before an upgrade.
+_FORMAT_1_COLUMNS = _DOCUMENT_COLUMNS.replace(", web_url", ", NULL AS web_url")
+_UPGRADE_FROM_1 = "ALTER TABLE documents ADD COLUMN web_url TEXT;"
 
 
 def _record(row: sqlite3.Row) -> DocumentRecord:
@@ -137,10 +142,13 @@ def manifest_path(state_dir: Path) -> Path:
 class Manifest:
     """Use open_manifest() to write, or open_manifest_read_only() to only read."""
 
-    def __init__(self, connection: sqlite3.Connection, path: Path) -> None:
+    def __init__(
+        self, connection: sqlite3.Connection, path: Path, columns: str = _DOCUMENT_COLUMNS
+    ) -> None:
         self._db = connection
         self._db.row_factory = sqlite3.Row
         self._path = path
+        self._columns = columns  # What a SELECT reads, which depends on the file's format.
 
     @contextmanager
     def _reading(self) -> Iterator[sqlite3.Connection]:
@@ -161,7 +169,7 @@ class Manifest:
     def get(self, collection: str, document_id: str) -> DocumentRecord | None:
         with self._reading() as db:
             row = db.execute(
-                f"SELECT {_DOCUMENT_COLUMNS} FROM documents "
+                f"SELECT {self._columns} FROM documents "
                 "WHERE collection = ? AND document_id = ?",
                 (collection, document_id),
             ).fetchone()
@@ -170,7 +178,7 @@ class Manifest:
     def documents(self, collection: str, project_id: str) -> list[DocumentRecord]:
         with self._reading() as db:
             rows = db.execute(
-                f"SELECT {_DOCUMENT_COLUMNS} FROM documents "
+                f"SELECT {self._columns} FROM documents "
                 "WHERE collection = ? AND project_id = ? ORDER BY source_key",
                 (collection, project_id),
             ).fetchall()
@@ -180,7 +188,7 @@ class Manifest:
         """Return a project's records whose document ID starts with id_prefix, in any collection."""
         with self._reading() as db:
             rows = db.execute(
-                f"SELECT {_DOCUMENT_COLUMNS} FROM documents "
+                f"SELECT {self._columns} FROM documents "
                 "WHERE project_id = ? AND substr(document_id, 1, ?) = ? "
                 "ORDER BY document_id, collection",
                 (project_id, len(id_prefix), id_prefix),
@@ -231,18 +239,20 @@ class Manifest:
         modified_at: str,
         extra_tags: tuple[str, ...],
         tags: tuple[str, ...],
+        web_url: str | None = None,
     ) -> None:
         """Record details that changed while the content stayed the same."""
         with self._transaction() as db:
             db.execute(
                 "UPDATE documents SET locator = ?, display_path = ?, modified_at = ?, "
-                "extra_tags = ?, tags = ? WHERE collection = ? AND document_id = ?",
+                "extra_tags = ?, tags = ?, web_url = ? WHERE collection = ? AND document_id = ?",
                 (
                     locator,
                     display_path,
                     modified_at,
                     json.dumps(list(extra_tags)),
                     json.dumps(list(tags)),
+                    web_url,
                     collection,
                     document_id,
                 ),
@@ -284,12 +294,15 @@ class Manifest:
                 ),
             )
 
-    def last_run(self) -> RunRecord | None:
+    def last_run(self, command: str | None = None) -> RunRecord | None:
+        """Return the latest run, or the latest of one command, such as "sync"."""
+        where = "" if command is None else "WHERE command = ? "
         with self._reading() as db:
             row = db.execute(
                 "SELECT project_id, command, started_at, finished_at, outcome, indexed, "
-                "unchanged, details_updated, failed, missing, removed FROM runs "
-                "ORDER BY run_id DESC LIMIT 1"
+                f"unchanged, details_updated, failed, missing, removed FROM runs {where}"
+                "ORDER BY run_id DESC LIMIT 1",
+                () if command is None else (command,),
             ).fetchone()
         if row is None:
             return None
@@ -307,16 +320,24 @@ class Manifest:
         self._db.close()
 
 
-def _check_schema(connection: sqlite3.Connection, path: Path, writable: bool) -> None:
+def _check_schema(connection: sqlite3.Connection, path: Path, writable: bool) -> str:
+    """Set up or upgrade the file if it's writable, and return the columns a SELECT reads."""
     version = connection.execute("PRAGMA user_version").fetchone()[0]
     if version == SCHEMA_VERSION:
-        return
+        return _DOCUMENT_COLUMNS
+    # Each in one transaction, so a crash can't leave half the tables or half an upgrade.
     if version == 0 and writable:
-        # One transaction, so a crash can't leave half the tables.
         connection.executescript(
             f"BEGIN; {_SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
         )
-        return
+        return _DOCUMENT_COLUMNS
+    if version == 1 and writable:
+        connection.executescript(
+            f"BEGIN; {_UPGRADE_FROM_1} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
+        )
+        return _DOCUMENT_COLUMNS
+    if version == 1:
+        return _FORMAT_1_COLUMNS
     if version == 0:
         raise ManifestError(f"The manifest at {path} hasn't been set up yet")
     raise ManifestError(
@@ -342,13 +363,13 @@ def open_manifest(state_dir: Path) -> Manifest:
     try:
         connection = sqlite3.connect(path, timeout=_BUSY_TIMEOUT_SECONDS)
         try:
-            _check_schema(connection, path, writable=True)
+            columns = _check_schema(connection, path, writable=True)
         except BaseException:
             connection.close()
             raise
     except sqlite3.DatabaseError as exc:
         raise ManifestError(f"The manifest at {path} can't be opened ({exc})") from None
-    return Manifest(connection, path)
+    return Manifest(connection, path, columns)
 
 
 def open_manifest_read_only(state_dir: Path) -> Manifest | None:
@@ -361,10 +382,10 @@ def open_manifest_read_only(state_dir: Path) -> Manifest | None:
             f"{path.as_uri()}?mode=ro", uri=True, timeout=_BUSY_TIMEOUT_SECONDS
         )
         try:
-            _check_schema(connection, path, writable=False)
+            columns = _check_schema(connection, path, writable=False)
         except BaseException:
             connection.close()
             raise
     except sqlite3.DatabaseError as exc:
         raise ManifestError(f"The manifest at {path} can't be opened ({exc})") from None
-    return Manifest(connection, path)
+    return Manifest(connection, path, columns)

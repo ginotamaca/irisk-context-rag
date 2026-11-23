@@ -141,6 +141,20 @@ class TestEvidence:
         assert first.text_truncated is False
         assert evidence.truncated is False
 
+    def test_a_synced_file_s_link_is_its_url(self) -> None:
+        link = "https://example.sharepoint.com/sites/Demo/Shared%20Documents/guide.md"
+        payload = {schema.PATH: "guide.md", schema.TEXT: "Text.", schema.URL: link}
+        evidence = build_evidence(
+            project_id="demo",
+            query="guide",
+            query_identifiers=[],
+            filters={},
+            index=IndexInfo(embedding_model=DEFAULT_MODELS.dense, documents=1, chunks=1),
+            hits=[Hit("00000000-0000-5000-8000-000000000001", payload, 0.5)],
+        )
+        assert evidence.results[0].source.url == link
+        assert Evidence.model_validate_json(evidence.model_dump_json()) == evidence
+
     def test_json_has_exactly_the_documented_fields(self, documents: Index) -> None:
         data = json.loads(documents.search("RetryJob").model_dump_json())
         assert set(data) == {
