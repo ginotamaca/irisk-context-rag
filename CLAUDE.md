@@ -1,15 +1,15 @@
 # irisk-context-rag
 
-Local-first Python RAG tool that gives AI coding agents an on-demand project memory. It returns evidence; the agent reasons and answers, so this tool never calls an LLM.
+Python RAG tool that gives AI coding agents, and Business Analysts through a web UI, evidence from approved documents. It returns evidence; the agent or reader reasons and answers, so this tool never calls an LLM.
 
-Requirements are in `docs/task.txt`. Architecture, decisions and progress are in `docs/rag-implementation-plan.md`: read it before starting a milestone.
+Current work follows `docs/future-implementation-plan.md` (F1 to F8), from `docs/future-task.txt`: read it before starting a milestone. `docs/rag-implementation-plan.md`, from `docs/task.txt`, stays the record of the core built in M1 to M9a, and its rules hold unless the future plan changes them.
 
 ## Rules
 
 1. **One prompt, one milestone.** Implement one milestone, test it, update the plan, summarize the result and stop. Never continue automatically.
 2. **Explain before changing the machine.** Before running a command that installs, downloads or starts something, say what it does, where it writes and how to undo it. Gino is not experienced with Python.
 3. **Ask before starting or stopping the service.** An agent may recommend `irisk-rag start` or `irisk-rag stop`, but must explain the command and get Gino's approval first. Automated tests use their own throwaway Qdrant instance, never the real one.
-4. **Developed on Windows, runs on macOS.** Every path, dependency and script must work on macOS (Apple Silicon). Gino has skipped Mac checks for now, so a milestone can close on Windows, but record its Mac check as not run in the plan's progress log and don't treat that behaviour as proven. End every milestone summary by reminding Gino of what's still under "Pending Mac checks" in the plan.
+4. **Developed on Windows, runs on macOS and Linux.** Every path, dependency and script must work on macOS (Apple Silicon), where F1 to F6 are proven, and on Linux, the server target from F7. A milestone can close on Windows, but record its Mac check as not run in the plan's progress log and don't treat that behaviour as proven. End every milestone summary by reminding Gino of what's still under "Pending Mac checks" in the future plan.
 5. **No private documents in the repo.** Test fixtures are synthetic. Config with real paths and all indexed data live outside the repo.
 6. **Commit each milestone locally once its tests pass.** Gino approved this on 2026-11-03, so don't ask again. There's no remote, and nothing is pushed unless Gino asks.
 

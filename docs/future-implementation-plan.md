@@ -38,7 +38,7 @@ Some rules of the original plan change, on the server or everywhere:
 | SharePoint as Gino's own account (section 7) | Gino's account for the proof of concept, then a shared account (FD3) |
 | M10 to M12 | Replaced by F1 to F6 here, because the server changes all three. The original plan isn't edited. |
 
-**Working rules** stay those of section 2 of the original plan, with "macOS" read as "macOS and Linux". When F1 starts, `CLAUDE.md` is updated to point at this plan, with Gino's OK.
+**Working rules** stay those of section 2 of the original plan, with "macOS" read as "macOS and Linux". `CLAUDE.md` points at this plan since F1 started, with Gino's OK on 2026-11-24.
 
 ## 3. Requirements coverage
 
@@ -212,6 +212,13 @@ The tools from section 9 of the original plan (`search_evidence`, `get_chunk`, `
 ## 11. Milestones
 
 One per prompt, as in the original plan. Each lists its machine changes before anything is installed.
+
+### Pending Mac checks
+
+A milestone that closes on Windows adds its Mac check here, and every milestone summary lists what's still owed. Nothing is owed yet.
+
+| From | What it proves | Status |
+|---|---|---|
 
 ### F1: SharePoint API check and sign-in
 
