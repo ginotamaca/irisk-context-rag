@@ -5,14 +5,14 @@ The current Mac check, the "Folder switch" row under "Pending Mac checks" in [th
 It points the Mac's index at another SharePoint folder. You change two settings and confirm the removal yourself. Copilot does the rest and fills in the [results](#results).
 
 - **What changes:** `mac-setup.txt` names the new folder, so syncs read it instead of the old one. A sync leaves the documents of a folder taken out of the config, so the new command `irisk-rag sources prune` removes the old folder's 113 documents first. The 12 other documents in your project, indexed before F1 without a SharePoint link, stay.
-- **Code:** commit `COMMIT_SHORT`: F2's code plus `sources prune` (from `508e1a7`) and this guide, downloaded by the link below. The tests run first, so this is also the command's Mac check.
+- **Code:** commit `3dcc03f`: F2's code plus `sources prune` (from `508e1a7`) and this guide, downloaded by the link below. The tests run first, so this is also the command's Mac check.
 - **To undo:** put the old two settings back and go through this again. The sync then indexes the old folder again, in about 4 minutes.
 
 ## Before you start
 
 1. **Sync the new folder to the Mac.** In SharePoint, open the new folder and click **Sync**, or **Add shortcut to My files**, as you did for the old one in F1. Wait until it appears in Finder. Its files can stay cloud-only: the first sync makes OneDrive download them.
 2. **Stop serve.** If `irisk-rag serve` is running in a Terminal window, press **Ctrl+C** there. It would keep syncing the old folder until it starts again.
-3. **Download the code** by this link: https://github.com/ginotamaca/irisk-context-rag/archive/COMMIT.zip
+3. **Download the code** by this link: https://github.com/ginotamaca/irisk-context-rag/archive/3dcc03f885cdf6083d9aabcdd74c19791b6d39fd.zip
 
 Then go on from step 2 of [`copilot-mac-check.md`](copilot-mac-check.md).
 
