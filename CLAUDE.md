@@ -11,14 +11,14 @@ Current work follows `docs/future-implementation-plan.md` (F1 to F9), from `docs
 3. **Ask before starting or stopping the service.** An agent may recommend `irisk-rag start` or `irisk-rag stop`, but must explain the command and get Gino's approval first. Automated tests use their own throwaway Qdrant instance, never the real one.
 4. **Developed on Windows, runs on macOS and Linux.** Every path, dependency and script must work on macOS (Apple Silicon), where F1 to F7 are proven, and on Linux, the server target from F8. A milestone can close on Windows, but record its Mac check as not run in the plan's progress log and don't treat that behaviour as proven. End every milestone summary by reminding Gino of what's still under "Pending Mac checks" in the future plan.
 5. **No private documents in the repo.** Test fixtures are synthetic. Config with real paths and all indexed data live outside the repo.
-6. **Commit each milestone once its tests pass, then push it.** Gino approved commits on 2026-11-03 and pushing each commit on 2026-12-03, so don't ask again. The remote is `origin`, the private test repo https://github.com/ginotamaca/irisk-context-rag: push straight to `master` with `git push`, with no branches or pull requests. Don't force-push without asking.
+6. **Commit each milestone once its tests pass, then push it.** Gino approved commits on 2026-11-03 and pushing each commit on 2026-12-03, so don't ask again. The remote is `origin`, the test repo https://github.com/ginotamaca/irisk-context-rag: push straight to `master` with `git push`, with no branches or pull requests. Don't force-push without asking. The repo is public since 2026-12-03, so anything pushed is public (rule 5). Commits use GitHub's no-reply address, `192309348+ginotamaca@users.noreply.github.com`, set in this repo's git config: a fresh clone needs `git config user.email` set to it before its first commit.
 7. **Back up each major step as a zip in Downloads.** After each milestone's commit, and after a commit that records a Mac check or changes a plan, zip the whole repo folder with `.git`, so the history survives, and without `.venv` and caches, which `uv sync` and the tests rebuild. Keep earlier backups, and tell Gino the zip's path. Gino asked for this on 2026-11-24, after the working folder disappeared with its history, and kept it on 2026-12-03 as a second copy beside GitHub. From the repo folder, in PowerShell, with Windows' own `tar.exe`, because Git's `tar` can't write zips:
 
    ```text
    & "$env:SystemRoot\System32\tar.exe" -a -c -f "$env:USERPROFILE\Downloads\irisk-context-rag-backup-<yyyy-mm-dd>-<commit>-<step>.zip" --exclude .venv --exclude .cache --exclude __pycache__ --exclude .pytest_cache --exclude .ruff_cache -C .. irisk-context-rag
    ```
 
-   To restore, unzip it, or clone the GitHub repo, then run `uv sync`. The Mac check zip is separate: `git archive` of the commit, without `.git`.
+   To restore, unzip it, or clone the GitHub repo, then run `uv sync`. Gino can't use git on the Mac: he downloads `master` from GitHub as a zip and copies it over `~/irisk-context-rag`, as the guides in `docs/guides/` say. Steps Gino follows go in a guide there, not in chat.
 
 ## Commands
 

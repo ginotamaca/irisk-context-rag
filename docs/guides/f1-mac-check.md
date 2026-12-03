@@ -2,23 +2,26 @@
 
 The steps for the F1 row under "Pending Mac checks" in [the future plan](../future-implementation-plan.md). Run them on the Mac, in Terminal, then send the filled-in [results](#results) back.
 
-- **Code under test:** commit `a55e1e9`, in `irisk-context-rag-f1.zip`. Later commits change only Claude Code settings, `CLAUDE.md` and docs, so that zip is still right. This guide isn't in it: read it on GitHub or on the PC.
+- **Code under test:** the latest `master`, downloaded from GitHub. F1's code is commit `45bdb5c`. Later commits change only Claude Code settings, `CLAUDE.md` and docs, so a newer `master` tests the same code.
 - **Placeholders:** `<project>` is your project's ID in `config.toml`, and `<home>` is the home folder that `doctor` shows.
 - **Private details:** your real folder path and SharePoint address go only in `config.toml`, never in this repo or in the results.
 - **Optional steps:** 12 and 13. Everything else is needed for the check.
 
 ## Steps
 
-### 1. Unpack the code
+### 1. Download the code
 
-Copy `irisk-context-rag-f1.zip` to the Mac's Downloads folder, then:
+1. Delete any earlier `irisk-context-rag-master` folder or `irisk-context-rag-master.zip` from Downloads, so the new download keeps that name.
+2. Open https://github.com/ginotamaca/irisk-context-rag. Note the 7-character commit ID beside the latest commit, for the results, then click **Code**, then **Download ZIP**.
+3. If Downloads now has an `irisk-context-rag-master` folder, Safari has unpacked it already. If it has only `irisk-context-rag-master.zip`, double-click it to unpack it.
+4. Copy it over your working folder:
 
 ```sh
-unzip -o ~/Downloads/irisk-context-rag-f1.zip -d ~/irisk-context-rag
+ditto ~/Downloads/irisk-context-rag-master ~/irisk-context-rag
 cd ~/irisk-context-rag
 ```
 
-This overwrites the code and keeps `.cache/` (the test models and Qdrant) and `.venv/`. Don't double-click the zip: Finder would unpack it into a new folder.
+`ditto` overwrites the code and keeps what the download doesn't have: `.cache/` (the test models and Qdrant) and `.venv/`.
 
 ### 2. Update the environment
 
@@ -158,6 +161,7 @@ Copy this, fill it in, and send it:
 
 ```text
 F1 Mac check results:
+Commit downloaded (step 1):
 1. pytest, -m models, -m qdrant (last line of each):
 2. Dry run, Accepted and Refused counts:
 3. First sync, from "Done:" onwards, and any "failed" lines:
