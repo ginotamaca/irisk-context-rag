@@ -27,6 +27,23 @@ Set the `IRISK_RAG_HOME` environment variable to use a different home folder.
 
 Set `default_project` at the top of `config.toml` to leave out `--project`: `ingest`, `search`, `show`, `evaluate` and `sources` then use that project, and so does the API.
 
+### On the Mac, after each new download
+
+The Mac checks copy a new download of the code over the working folder, then run:
+
+```sh
+uv run scripts/mac_setup.py --tests
+```
+
+- **Its settings** are in `mac-setup.txt`, in the working folder: the project, the synced folders and their SharePoint addresses, and a few optional settings. Git ignores the file and downloads don't have it, so it stays when a new download is copied over. The first run writes it, filled in from the config already on the Mac, and stops so you can check it.
+- **Each run:**
+  - writes `config.toml` in the default home folder from those settings, and keeps the old one as `config-before-<date>.toml` if it changes
+  - sets up what's missing: the models, copied from `.cache/test-models` without the internet, and Qdrant, downloaded from GitHub (about 30 MB) into the home folder
+  - runs `doctor`
+  - with `--tests`, runs `pytest`, `-m models` and `-m qdrant`, and prints the last line of each, for the check's results
+- **No environment variable:** it uses the default home folder, so a new Terminal window needs only `cd ~/irisk-context-rag`. If `IRISK_RAG_HOME` is set in the window or in a shell startup file, it warns about it.
+- **To undo:** delete `mac-setup.txt`. The config it wrote stays until you change or delete it.
+
 ## Embedding models
 
 Download the two embedding models once. This needs the internet, and everything after it works offline:

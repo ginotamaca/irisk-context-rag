@@ -46,11 +46,12 @@ class TestSchedule:
             runs.append(time.monotonic())
             return 0
 
-        schedule = SyncSchedule(run_once, 0.05, reports.append, lambda: None)
+        schedule = SyncSchedule(run_once, 0.1, reports.append, lambda: None)
         schedule.start()
         wait_for(lambda: len(reports) >= 3)
         schedule.stop(timeout=5)
-        assert runs[1] - runs[0] >= 0.05
+        # Windows can end a timed wait up to one clock tick, about 16 ms, early.
+        assert runs[1] - runs[0] >= 0.08
         assert [report.exit_code for report in reports[:3]] == [0, 0, 0]
         assert reports[0].started_at.tzinfo is not None
 

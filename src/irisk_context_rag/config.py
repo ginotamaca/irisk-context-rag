@@ -274,11 +274,16 @@ class AppConfig(_StrictModel):
         )
 
 
+def default_home_dir() -> Path:
+    """Return the operating system's app-data folder for this tool, used without IRISK_RAG_HOME."""
+    return Path(user_data_dir(APP_NAME, appauthor=False, roaming=False))
+
+
 def home_dir() -> Path:
     """Return the folder for config and data, without creating it."""
     override = os.environ.get(HOME_ENV_VAR, "").strip()
     if not override:
-        return Path(user_data_dir(APP_NAME, appauthor=False, roaming=False))
+        return default_home_dir()
     try:
         path = Path(override).expanduser()
     except RuntimeError:

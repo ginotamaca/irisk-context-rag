@@ -18,7 +18,7 @@ Current work follows `docs/future-implementation-plan.md` (F1 to F9), from `docs
    & "$env:SystemRoot\System32\tar.exe" -a -c -f "$env:USERPROFILE\Downloads\irisk-context-rag-backup-<yyyy-mm-dd>-<commit>-<step>.zip" --exclude .venv --exclude .cache --exclude __pycache__ --exclude .pytest_cache --exclude .ruff_cache -C .. irisk-context-rag
    ```
 
-   To restore, unzip it, or clone the GitHub repo, then run `uv sync`. Gino can't use git on the Mac: he downloads the milestone's commit from GitHub as a zip, by a link to `archive/<full commit ID>.zip` in its guide, and copies it over `~/irisk-context-rag`. Never the latest `master`, which may hold a later milestone's code. Steps Gino follows go in a guide there, not in chat.
+   To restore, unzip it, or clone the GitHub repo, then run `uv sync`. Gino can't use git on the Mac: he downloads the milestone's commit from GitHub as a zip, by a link to `archive/<full commit ID>.zip` in its guide, and copies it over `~/irisk-context-rag`. Never the latest `master`, which may hold a later milestone's code. Next, the guide has him run `uv run scripts/mac_setup.py --tests`. It writes `config.toml` from `mac-setup.txt`, his settings file in the working folder, which git ignores. It also sets up what's missing and runs the three test suites, so new Terminal windows need no environment variables. Steps Gino follows go in a guide there, not in chat.
 
 ## Commands
 
