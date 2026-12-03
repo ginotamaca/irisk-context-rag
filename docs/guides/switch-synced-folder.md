@@ -3,7 +3,7 @@
 How to point the Mac's index at another SharePoint folder, with GitHub Copilot's agent mode running the commands. You change two settings and confirm the removal yourself. Copilot does the rest and fills in the [results](#results).
 
 - **What changes:** `mac-setup.txt` names the new folder, so syncs read it instead of the old one. A sync leaves the documents of a folder taken out of the config, so the new command `irisk-rag sources prune` removes the old folder's 113 documents first. The 12 other documents in your project, indexed before F1 without a SharePoint link, stay.
-- **Code:** commit `COMMIT_SHORT`: F2's code plus `sources prune`, downloaded by the link in step 3. The tests run first, so this is also the command's Mac check.
+- **Code:** commit `6c9424e`: F2's code plus `sources prune` (from `508e1a7`) and this guide, downloaded by the link in step 3. The tests run first, so this is also the command's Mac check.
 - **Budget:** about what the F1 check used. The outputs are kept short, and a mid-priced model is enough.
 - **What Copilot sees:** what the commands print, such as counts, your folder's path and the SharePoint links. The search prints only links, with no document text.
 - **To undo:** put the old two settings back and go through this again. The sync then indexes the old folder again, in about 4 minutes.
@@ -20,8 +20,8 @@ If `irisk-rag serve` is running in a Terminal window, press **Ctrl+C** there. It
 
 ### 3. Download the code
 
-1. Open this link on the Mac. It downloads the commit as a zip: https://github.com/ginotamaca/irisk-context-rag/archive/COMMIT.zip
-2. In Finder, open **Downloads**. If it has a folder `irisk-context-rag-COMMIT`, Safari has unpacked it already. If it has only the zip, double-click the zip. Leave the folder there: Copilot copies it over your working folder.
+1. Open this link on the Mac. It downloads the commit as a zip: https://github.com/ginotamaca/irisk-context-rag/archive/6c9424e35e49fdaf34c4b13036eaff4858d5fb8f.zip
+2. In Finder, open **Downloads**. If it has a folder `irisk-context-rag-6c9424e35e49fdaf34c4b13036eaff4858d5fb8f`, Safari has unpacked it already. If it has only the zip, double-click the zip. Leave the folder there: Copilot copies it over your working folder.
 
 Don't use the repo page's **Download ZIP** button, which gets the latest `master` and may hold a later milestone's code. And don't drag the folder over yours in Finder: that deletes the hidden `.cache` folder, which holds the models.
 
@@ -40,7 +40,7 @@ Switch the synced SharePoint folder on this Mac with me, in this folder.
 This workspace's folder is my working folder. Run every command in it.
 
 First, run this command. It copies the new code over the folder and keeps .cache, .venv and mac-setup.txt:
-ditto ~/Downloads/irisk-context-rag-COMMIT .
+ditto ~/Downloads/irisk-context-rag-6c9424e35e49fdaf34c4b13036eaff4858d5fb8f .
 If it fails, or that folder isn't there, stop and tell me.
 
 Then follow "Steps for Copilot" in docs/guides/switch-synced-folder.md, as it is after that copy. Read that file and nothing else. CLAUDE.md and the other docs are for development on another computer: ignore them.
