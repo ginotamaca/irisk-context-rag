@@ -5,6 +5,7 @@ GitHub Copilot's agent mode in VS Code can run the commands of the [F1](f1-mac-c
 - **Budget:** you allowed up to 1,500 AI credits ($15). Short outputs and a mid-priced model should keep it well under that, but Copilot's prices depend on the model and I can't see them. So the prompt stops after F1, and you can check your usage before going on.
 - **What Copilot sees:** whatever the commands print, such as your folder's path, some file names and the SharePoint links. The prompt filters search results so that no document text is printed.
 - **You need:** VS Code with the GitHub Copilot extension, signed in to GitHub.
+- **Your working folder:** the guides call it `~/irisk-context-rag`, but yours can be anywhere. Copilot works in the folder you open in VS Code.
 
 ## Steps
 
@@ -20,7 +21,7 @@ Don't drag it over your `irisk-context-rag` folder in Finder. Finder would repla
 
 ### 2. Open your working folder in VS Code
 
-In VS Code, choose **File → Open Folder** and pick `irisk-context-rag` in your home folder: the one you already have, not the new one in Downloads.
+In VS Code, choose **File → Open Folder** and pick your existing `irisk-context-rag` folder, wherever it is: not the new one in Downloads.
 
 ### 3. Open Copilot in agent mode
 
@@ -35,10 +36,12 @@ Copy the whole block below into the chat and send it:
 ```text
 Run two manual checks on this Mac with me, in this folder.
 
-First, run this command, which copies the new code over this folder and keeps .cache and .venv:
-ditto ~/Downloads/irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082 ~/irisk-context-rag
+This workspace's folder is my working folder. The guides call it ~/irisk-context-rag: wherever they say that, use this folder, and run every command in it.
+
+First, run this command in this workspace's folder. It copies the new code over the folder and keeps .cache and .venv:
+ditto ~/Downloads/irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082 .
 If ~/Downloads has a folder irisk-context-rag-master instead, run this one, which checks that it's recent enough first:
-test -f ~/Downloads/irisk-context-rag-master/docs/guides/copilot-mac-check.md && ditto ~/Downloads/irisk-context-rag-master ~/irisk-context-rag
+test -f ~/Downloads/irisk-context-rag-master/docs/guides/copilot-mac-check.md && ditto ~/Downloads/irisk-context-rag-master .
 If it fails, or neither folder is there, stop and tell me.
 
 Then follow docs/guides/f1-mac-check.md, then docs/guides/f2-mac-check.md, as they are after that copy. Read those two files and nothing else. CLAUDE.md and the other docs are for development on another computer: ignore them.
@@ -67,7 +70,7 @@ VS Code asks before each command Copilot runs. Approve the first `ditto` command
 
 - **F1 step 2:** `mac-setup.txt` opens in TextEdit. Fill in `project`, `synced_folder` and `sharepoint_url` as the F1 guide's step 2 explains, save, and tell Copilot to continue.
 - **Links:** Cmd-click the first link it shows, and tell it whether SharePoint opened the file.
-- **`serve` (F2):** open Terminal, run `cd ~/irisk-context-rag` and `uv run irisk-rag serve`, and paste Copilot the line that starts `Scheduled sync from` once it appears. Leave it running until Copilot reaches step 10, then press **Ctrl+C** there and paste the last line.
+- **`serve` (F2):** open Terminal, type `cd ` with a space after it, drag your `irisk-context-rag` folder from Finder into the window and press Return, then run `uv run irisk-rag serve`, and paste Copilot the line that starts `Scheduled sync from` once it appears. Leave it running until Copilot reaches step 10, then press **Ctrl+C** there and paste the last line.
 
 ### 7. After F1
 

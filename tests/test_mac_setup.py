@@ -293,7 +293,7 @@ class TestRunningIt:
         )
         assert "Project: demo, which commands use when none is named." in output
         assert output.rstrip().endswith(
-            "Ready.\nIn a new Terminal window, start with: cd ~/irisk-context-rag"
+            f'Ready.\nIn a new Terminal window, start with: cd "{mac_setup.REPO}"'
         )
 
     def test_a_second_run_changes_nothing_and_a_change_keeps_the_old_config(

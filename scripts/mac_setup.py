@@ -1,6 +1,6 @@
 """Set up the Mac after a new download of the code is copied over the working folder.
 
-Run it from the working folder, ~/irisk-context-rag:
+Run it from the working folder, such as ~/irisk-context-rag:
 
     uv run scripts/mac_setup.py            set up
     uv run scripts/mac_setup.py --tests    set up, then run the three test suites
@@ -637,7 +637,7 @@ def setup_run(home: Path, run_tests: bool) -> int:
             print(f"   {label}: {last}")
     failed = not ready or any(code != 0 for _label, code, _last in results)
     print("\nSome of it didn't work: see above." if failed else "\nReady.")
-    print("In a new Terminal window, start with: cd ~/irisk-context-rag")
+    print(f'In a new Terminal window, start with: cd "{REPO}"')
     return 1 if failed else 0
 
 

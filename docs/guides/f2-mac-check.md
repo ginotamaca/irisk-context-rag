@@ -7,7 +7,7 @@ The steps for the F2 row under "Pending Mac checks" in [the future plan](../futu
 - **Coming straight from the F1 check:** skip step 1. In step 2, only open `mac-setup.txt`, change `sync_interval_minutes` to `5` and save. In step 3, run `uv run scripts/mac_setup.py` without `--tests`, and for result 1 write "as in F1". Then go on from step 4.
 - **Placeholders:** `<project>` is your project's ID.
 - **Private details:** your folder path, SharePoint address, file names and document text stay out of the results. Counts, yes or no, and the lines asked for are enough.
-- **Two Terminal windows:** `serve` keeps the first one busy until you stop it. Open a second one with **Cmd+N** for the other commands, and run `cd ~/irisk-context-rag` in it first.
+- **Two Terminal windows:** `serve` keeps the first one busy until you stop it. Open a second one with **Cmd+N** for the other commands, and first `cd` to your working folder in it: `~/irisk-context-rag`, or wherever yours is.
 
 ## Steps
 

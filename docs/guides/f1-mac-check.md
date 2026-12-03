@@ -6,7 +6,7 @@ The steps for the F1 row under "Pending Mac checks" in [the future plan](../futu
 - **Placeholders:** `<project>` is your project's ID, as in `mac-setup.txt`.
 - **Private details:** your real folder path and SharePoint address go only in `mac-setup.txt`, which stays on the Mac, never in this repo or in the results.
 - **Optional steps:** 10 and 11. Everything else is needed for the check.
-- **A new Terminal window:** run `cd ~/irisk-context-rag` in it first. Nothing else needs setting again.
+- **A new Terminal window:** first `cd` to your working folder in it: `~/irisk-context-rag`, or wherever yours is. Nothing else needs setting again.
 
 ## Steps
 
