@@ -11,6 +11,9 @@ accepted, such as one that grew past the size limit, stays indexed and is report
 does.
 
 Nothing here writes to a synced folder: the sync is two-way, so a change would reach SharePoint.
+
+A sync reads only the folders in the config, so taking a folder out of it leaves its documents in
+the index. `unlisted_documents` finds them, and `irisk-rag sources prune` removes them after asking.
 """
 
 import os
@@ -20,8 +23,9 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from irisk_context_rag.connectors.local import LocalConnector
-from irisk_context_rag.index.manifest import DocumentRecord, RunCounts
+from irisk_context_rag.connectors.local import SOURCE_TYPE, LocalConnector
+from irisk_context_rag.index.manifest import DocumentRecord, Manifest, RunCounts
+from irisk_context_rag.index.writer import IndexWriter
 from irisk_context_rag.ingest.pipeline import (
     DocumentResult,
     IndexTarget,
@@ -33,8 +37,10 @@ from irisk_context_rag.ingest.pipeline import (
 from irisk_context_rag.models import ProjectScope, Resolution, SourceItem, SyncedFolder
 
 COMMAND = "sync"  # How the manifest's run history names a sync.
+PRUNE_COMMAND = "prune"  # And `sources prune`.
 REASON_GONE = "no longer in its synced folder"
 REASON_NOT_ACCEPTED = "no longer accepted"
+REASON_UNLISTED = "its synced folder is no longer in the config"
 
 
 class Hold(StrEnum):
@@ -86,6 +92,38 @@ def outermost_folders(scope: ProjectScope) -> list[SyncedFolder]:
         seen.add(key)
         kept.append(folder)
     return kept
+
+
+def unlisted_documents(
+    scope: ProjectScope, records: Sequence[DocumentRecord]
+) -> list[DocumentRecord]:
+    """The indexed documents synced from a folder that's no longer in the project's config.
+
+    They have a SharePoint link, so a synced folder held them, and no folder in the config holds
+    their file now, synced or local. A document of a folder still in the config is never one of
+    them, even when that folder is missing because OneDrive is stopped, and neither is one indexed
+    through `ingest` without a link. Each folder counts as written and as resolved, so a symlink
+    or an unresolvable folder can't make its documents look unlisted.
+    """
+    folders = [*scope.local_roots, *(folder.local for folder in scope.synced_folders)]
+    roots = {_nfc(path) for path in folders}
+    roots |= {_nfc(path) for path in map(_resolved, folders) if path is not None}
+    return [
+        record
+        for record in records
+        if record.source_type == SOURCE_TYPE
+        and record.web_url
+        and not any(_nfc(Path(record.locator)).is_relative_to(root) for root in roots)
+    ]
+
+
+def former_folder(record: DocumentRecord) -> str:
+    """The folder a document was indexed from: its path without the part it was shown with."""
+    path = Path(record.locator)
+    depth = len(Path(record.display_path).parts)
+    if 0 < depth < len(path.parts) and _nfc(path).as_posix().endswith(record.display_path):
+        return str(path.parents[depth - 1])
+    return str(path.parent)
 
 
 def plan_folder(
@@ -144,15 +182,7 @@ def run_sync(
         return ingest_document(item, connector, scope, target, project_tags, extra_tags=None)
 
     def remove_from_index(record: DocumentRecord) -> DocumentResult:
-        purge_document(scope.project_id, record.document_id, target.writer, target.manifest)
-        return DocumentResult(
-            Outcome.REMOVED,
-            record.display_path,
-            record.document_id,
-            record.chunk_count,
-            reason=REASON_GONE,
-            previous_status=record.status,
-        )
+        return _purge(scope.project_id, record, target.writer, target.manifest, REASON_GONE)
 
     def keep(record: DocumentRecord, reason: str) -> DocumentResult:
         return DocumentResult(
@@ -175,3 +205,38 @@ def run_sync(
                 yield lambda record=record, reason=reason: keep(record, reason)
 
     return recorded_run(target.manifest, scope.project_id, COMMAND, steps(), report)
+
+
+def run_prune(
+    project_id: str,
+    records: Sequence[DocumentRecord],
+    writer: IndexWriter,
+    manifest: Manifest,
+    report: Callable[[DocumentResult], None],
+) -> RunCounts:
+    """Remove documents from the index and the manifest, recording one run. Their files aren't
+    touched. If it stops part way, the documents not yet removed are still listed, so running it
+    again finishes the job."""
+    steps = (
+        lambda record=record: _purge(project_id, record, writer, manifest, REASON_UNLISTED)
+        for record in records
+    )
+    return recorded_run(manifest, project_id, PRUNE_COMMAND, steps, report)
+
+
+def _purge(
+    project_id: str,
+    record: DocumentRecord,
+    writer: IndexWriter,
+    manifest: Manifest,
+    reason: str,
+) -> DocumentResult:
+    purge_document(project_id, record.document_id, writer, manifest)
+    return DocumentResult(
+        Outcome.REMOVED,
+        record.display_path,
+        record.document_id,
+        record.chunk_count,
+        reason=reason,
+        previous_status=record.status,
+    )

@@ -35,7 +35,7 @@ else:
 class LockBusyError(Exception):
     def __init__(self) -> None:
         super().__init__(
-            "Another ingest or sources remove is running. Wait for it to finish, then try again"
+            "Another ingest, sync or removal is running. Wait for it to finish, then try again"
         )
 
 

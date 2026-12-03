@@ -26,7 +26,7 @@ def state(tmp_path: Path) -> Path:
 
 def test_a_second_holder_is_refused_at_once(state: Path) -> None:
     with IngestLock(state):
-        with pytest.raises(LockBusyError, match="Another ingest or sources remove is running"):
+        with pytest.raises(LockBusyError, match="Another ingest, sync or removal is running"):
             with IngestLock(state):
                 pass
 

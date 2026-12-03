@@ -15,16 +15,21 @@ from irisk_context_rag.index.writer import IndexWriter
 from irisk_context_rag.ingest import pipeline
 from irisk_context_rag.ingest.pipeline import DocumentResult, IndexTarget, Outcome, run_ingest
 from irisk_context_rag.models import ProjectScope, SyncedFolder
+from irisk_context_rag.sync import folders
 from irisk_context_rag.sync.folders import (
     COMMAND,
+    PRUNE_COMMAND,
     REASON_GONE,
     FolderPlan,
     Hold,
+    former_folder,
     outermost_folders,
     plan_folder,
+    run_prune,
     run_sync,
+    unlisted_documents,
 )
-from tests.conftest import DEFAULT_MODELS, make_scope
+from tests.conftest import DEFAULT_MODELS, make_dir_link, make_scope
 from tests.index_helpers import FAKE_DIMENSIONS, FakeEmbedder, memory_client, points_of, write
 from tests.test_pipeline import parse_in_process
 
@@ -337,3 +342,111 @@ class TestSync:
 
         assert sync.run() == RunCounts(unchanged=1)
         assert sync.payloads()["guide.md"][schema.TAGS] == ["payments"]
+
+
+class TestUnlisted:
+    """The documents `sources prune` removes: synced from a folder no longer in the config."""
+
+    def records(self, sync: Sync) -> list[Any]:
+        return sync.manifest.documents(COLLECTION, sync.scope.project_id)
+
+    def test_a_folder_taken_out_of_the_config_leaves_them(
+        self, sync: Sync, tmp_path: Path
+    ) -> None:
+        write(sync.folder / "Specs" / "plan.md", "# Plan\n\nText.\n")
+        sync.run()
+        other = tmp_path / "CloudStorage" / "Other"
+        other.mkdir()
+        sync.scope = synced_scope((other, FOLDER_URL))
+
+        unlisted = unlisted_documents(sync.scope, self.records(sync))
+
+        assert [record.display_path for record in unlisted] == ["Specs/plan.md"]
+        assert Path(former_folder(unlisted[0])) == sync.folder.resolve()
+
+    def test_pruning_removes_them_and_records_a_run(self, sync: Sync, tmp_path: Path) -> None:
+        write(sync.folder / "guide.md", "# Guide\n\nText.\n")
+        sync.run()
+        other = tmp_path / "CloudStorage" / "Other"
+        other.mkdir()
+        sync.scope = synced_scope((other, FOLDER_URL))
+        results: list[DocumentResult] = []
+
+        unlisted = unlisted_documents(sync.scope, self.records(sync))
+        counts = run_prune("demo", unlisted, sync.writer, sync.manifest, results.append)
+
+        assert counts == RunCounts(removed=1)
+        assert [result.outcome for result in results] == [Outcome.REMOVED]
+        assert sync.payloads() == {}
+        assert self.records(sync) == []
+        last = sync.manifest.last_run()
+        assert last is not None and last.command == PRUNE_COMMAND
+        assert (sync.folder / "guide.md").exists()
+
+    def test_documents_of_folders_in_the_config_are_never_unlisted(self, sync: Sync) -> None:
+        write(sync.folder / "guide.md", "# Guide\n\nText.\n")
+        sync.run()
+        shutil.rmtree(sync.folder)  # Missing, as with OneDrive stopped, but still configured.
+        assert unlisted_documents(sync.scope, self.records(sync)) == []
+
+    def test_a_document_without_a_link_is_never_unlisted(
+        self, sync: Sync, approved_root: Path
+    ) -> None:
+        write(approved_root / "local.md", "# Local\n\nText.\n")
+        plain = make_scope(approved_root)
+        connector = LocalConnector()
+        accepted = connector.resolve(str(approved_root), plain).accepted
+        run_ingest(accepted, connector, plain, sync.target, (), None, list().append)
+
+        assert len(self.records(sync)) == 1
+        assert unlisted_documents(sync.scope, self.records(sync)) == []
+
+    def test_a_document_of_another_source_type_is_never_unlisted(
+        self, sync: Sync, tmp_path: Path
+    ) -> None:
+        write(sync.folder / "guide.md", "# Guide\n\nText.\n")
+        sync.run()
+        (record,) = self.records(sync)
+        other = tmp_path / "CloudStorage" / "Other"
+        other.mkdir()
+        sync.scope = synced_scope((other, FOLDER_URL))
+        assert unlisted_documents(sync.scope, [record]) == [record]
+        assert unlisted_documents(sync.scope, [replace(record, source_type="sharepoint")]) == []
+
+    @pytest.mark.parametrize(
+        ("on_disk", "in_config"),
+        [("Café", "Café"), ("Café", "Café")],
+        ids=["composed-on-disk", "decomposed-on-disk"],
+    )
+    def test_a_folder_written_in_another_unicode_form_still_holds_them(
+        self, tmp_path: Path, on_disk: str, in_config: str
+    ) -> None:
+        write(tmp_path / on_disk / "guide.md", "# Guide\n\nText.\n")
+        sync = Sync(tmp_path / on_disk, tmp_path / "state")
+        sync.run()
+        sync.scope = synced_scope((tmp_path / in_config, FOLDER_URL))
+        assert unlisted_documents(sync.scope, self.records(sync)) == []
+
+    def test_a_folder_given_through_a_link_still_holds_them(self, tmp_path: Path) -> None:
+        real = tmp_path / "real"
+        write(real / "guide.md", "# Guide\n\nText.\n")
+        make_dir_link(tmp_path / "link", real)
+        sync = Sync(tmp_path / "link", tmp_path / "state")
+        sync.run()  # The files are recorded under the real path.
+        assert len(self.records(sync)) == 1
+        assert unlisted_documents(sync.scope, self.records(sync)) == []
+
+    def test_a_folder_that_can_t_be_resolved_still_holds_them(
+        self, sync: Sync, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        write(sync.folder / "guide.md", "# Guide\n\nText.\n")
+        sync.run()
+        monkeypatch.setattr(folders, "_resolved", lambda _path: None)
+        assert unlisted_documents(sync.scope, self.records(sync)) == []
+
+    def test_the_former_folder_falls_back_to_the_file_s_parent(self, sync: Sync) -> None:
+        write(sync.folder / "Specs" / "plan.md", "# Plan\n\nText.\n")
+        sync.run()
+        (record,) = self.records(sync)
+        odd = replace(record, display_path="elsewhere.md")
+        assert Path(former_folder(odd)) == Path(record.locator).parent

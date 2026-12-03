@@ -1,5 +1,6 @@
 """`irisk-rag sync` and the links it adds, with an in-memory Qdrant and a stand-in embedder."""
 
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -9,8 +10,13 @@ from typer.testing import CliRunner
 from irisk_context_rag import cli
 from irisk_context_rag.cli import app
 from irisk_context_rag.index import schema
+from irisk_context_rag.index.manifest import open_manifest
+from irisk_context_rag.index.writer import IndexWriter
 from irisk_context_rag.ingest import pipeline
+from irisk_context_rag.ingest.lock import IngestLock
+from irisk_context_rag.ingest.pipeline import remove_document
 from irisk_context_rag.retrieval.evidence import Hit, IndexInfo, build_evidence
+from irisk_context_rag.service.paths import ServicePaths
 from irisk_context_rag.service.qdrant_process import ServiceNotRunningError
 from tests.conftest import DEFAULT_MODELS
 from tests.index_helpers import FakeEmbedder, memory_client, points_of, write
@@ -238,3 +244,234 @@ class TestLinksInOutput:
         )
         cli._print_evidence(evidence)
         assert f"    open in SharePoint: {LINK_BASE}/a.md\n" in capsys.readouterr().out
+
+
+NEW_URL = "https://example.sharepoint.com/sites/Demo/Shared Documents/Useful"
+
+
+def demo_config(home: Path, folders: list[tuple[Path, str]], roots: list[Path]) -> None:
+    lines = ['default_project = "demo"', "[projects.demo]"]
+    if roots:
+        lines.append("local_roots = [" + ", ".join(f'"{root.as_posix()}"' for root in roots) + "]")
+    for local, url in folders:
+        lines += [
+            "[[projects.demo.synced_folders]]",
+            f'local = "{local.as_posix()}"',
+            f'sharepoint_url = "{url}"',
+        ]
+    (home / "config.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def prune(*args: str, input: str | None = None) -> Any:
+    return runner.invoke(app, ["sources", "prune", *args], input=input)
+
+
+class TestPrune:
+    """`sources prune` after the synced folder is switched to another one in the config."""
+
+    @pytest.fixture
+    def new(self, tmp_path: Path) -> Path:
+        folder = tmp_path / "CloudStorage" / "Demo - Useful"
+        write(folder / "useful.md", "# Useful\n\nText.\n")
+        return folder
+
+    @pytest.fixture
+    def switched(
+        self, client: Any, isolated_home: Path, synced: Path, approved_root: Path, new: Path
+    ) -> Any:
+        """Two files synced from the old folder and one ingested from a local root, then the
+        config names the new folder instead of the old one."""
+        write(synced / "old.md", "# Old\n\nText.\n")
+        write(synced / "Specs" / "plan.md", "# Plan\n\nText.\n")
+        write(approved_root / "kept.md", "# Kept\n\nText.\n")
+        demo_config(isolated_home, [(synced, FOLDER_URL)], [approved_root])
+        assert sync().exit_code == 0
+        ingested = runner.invoke(app, ["ingest", str(approved_root), "--project", "demo"])
+        assert ingested.exit_code == 0, ingested.output
+        assert indexed_paths(client) == {"old.md", "Specs/plan.md", "kept.md"}
+        demo_config(isolated_home, [(new, NEW_URL)], [approved_root])
+        return client
+
+    def test_a_dry_run_lists_them_and_removes_nothing(
+        self, switched: Any, synced: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def not_running(_paths: Any) -> Any:
+            raise ServiceNotRunningError()
+
+        monkeypatch.setattr(cli, "open_writer", not_running)  # A dry run needs no service.
+
+        result = prune("--dry-run")
+
+        assert result.exit_code == 0, result.output
+        assert (
+            f"From {synced}, which is no longer in the config: 2 document(s), 2 chunk(s)\n"
+            "  Specs/plan.md\n  old.md\n"
+        ) in result.output
+        assert (
+            "To remove: 2 document(s), 2 chunk(s), from 1 folder(s). The project's 1 other "
+            "document(s) stay, and no file is touched."
+        ) in result.output
+        assert "Dry run: nothing was removed." in result.output
+        assert "irisk-rag sources prune --project demo" in result.output
+        assert indexed_paths(switched) == {"old.md", "Specs/plan.md", "kept.md"}
+
+    def test_answering_no_removes_nothing(self, switched: Any) -> None:
+        result = prune(input="n\n")
+        assert result.exit_code == 1
+        assert "Remove them from the index? [y/N]" in result.output
+        assert "Nothing was removed." in result.output
+        assert indexed_paths(switched) == {"old.md", "Specs/plan.md", "kept.md"}
+
+    def test_no_answer_removes_nothing(self, switched: Any) -> None:
+        result = prune(input="")
+        assert result.exit_code == 1
+        assert indexed_paths(switched) == {"old.md", "Specs/plan.md", "kept.md"}
+
+    def test_there_is_no_option_to_skip_the_question(self, switched: Any) -> None:
+        result = prune("--yes")
+        assert result.exit_code == 2
+        assert indexed_paths(switched) == {"old.md", "Specs/plan.md", "kept.md"}
+
+    def test_answering_yes_removes_only_the_old_folder_s_documents(
+        self, switched: Any, synced: Path
+    ) -> None:
+        result = prune(input="y\n")
+
+        assert result.exit_code == 0, result.output
+        assert "  removed    old.md: its synced folder is no longer in the config" in result.output
+        assert result.output.rstrip().endswith(
+            "Removed 2 document(s) and their 2 chunk(s) from the index. "
+            "1 document(s) stay in project 'demo'."
+        )
+        assert indexed_paths(switched) == {"kept.md"}
+        assert (synced / "old.md").exists()  # The files aren't touched.
+        assert (synced / "Specs" / "plan.md").exists()
+        listed = runner.invoke(app, ["sources", "list", "--project", "demo"]).output
+        assert "old.md" not in listed
+        assert "kept.md" in listed
+        status = runner.invoke(app, ["status"]).output
+        assert "  last change: prune in project demo, 20" in status
+
+    def test_then_the_first_sync_indexes_the_new_folder_only(self, switched: Any) -> None:
+        prune(input="y\n")
+
+        result = sync()
+
+        assert result.exit_code == 0, result.output
+        assert "Done: 1 indexed, 0 unchanged, 0 failed." in result.output
+        assert "Note:" not in result.output
+        assert indexed_paths(switched) == {"kept.md", "useful.md"}
+
+    def test_a_sync_points_to_prune_while_they_are_indexed(self, switched: Any) -> None:
+        note = (
+            "Note: 2 document(s) in project 'demo' came from a synced folder that's no longer in "
+            "the config, and a sync leaves them. To remove them:\n"
+            "  irisk-rag sources prune --project demo"
+        )
+        dry_run = sync("--dry-run")
+        assert note in dry_run.output
+
+        result = sync()
+
+        assert result.exit_code == 0, result.output
+        assert note in result.output
+        assert indexed_paths(switched) == {"old.md", "Specs/plan.md", "kept.md", "useful.md"}
+
+    def test_a_missing_folder_still_in_the_config_keeps_its_documents(
+        self, switched: Any, isolated_home: Path, synced: Path, approved_root: Path, new: Path
+    ) -> None:
+        demo_config(isolated_home, [(synced, FOLDER_URL), (new, NEW_URL)], [approved_root])
+        shutil.rmtree(synced)  # As if OneDrive were signed out.
+
+        result = prune(input="y\n")
+
+        assert result.exit_code == 0, result.output
+        assert "Nothing to remove." in result.output
+        assert indexed_paths(switched) == {"old.md", "Specs/plan.md", "kept.md"}
+
+    def test_a_synced_file_now_under_a_local_root_stays(
+        self, switched: Any, isolated_home: Path, synced: Path, approved_root: Path, new: Path
+    ) -> None:
+        demo_config(isolated_home, [(new, NEW_URL)], [approved_root, synced])
+        result = prune(input="y\n")
+        assert result.exit_code == 0, result.output
+        assert "Nothing to remove." in result.output
+
+    def test_nothing_to_remove_without_a_switch(self, client: Any, synced: Path) -> None:
+        write(synced / "guide.md", "# Guide\n\nText.\n")
+        sync()
+        result = prune("--project", "demo")
+        assert result.exit_code == 0, result.output
+        assert (
+            "No document in project 'demo' comes from a synced folder that's no longer in the "
+            "config. Nothing to remove."
+        ) in result.output
+        assert indexed_paths(client) == {"guide.md"}
+
+    def test_an_unknown_project_is_refused(self, switched: Any) -> None:
+        result = prune("--project", "nope", input="y\n")
+        assert result.exit_code == 1
+        assert "Unknown project 'nope'" in result.output
+        assert "Nothing was removed." in result.output
+
+    def test_the_service_must_be_running(
+        self, switched: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def not_running(_paths: Any) -> Any:
+            raise ServiceNotRunningError()
+
+        monkeypatch.setattr(cli, "open_writer", not_running)
+        result = prune(input="y\n")
+        assert result.exit_code == 1
+        assert "The Qdrant service isn't running." in result.output
+        assert "Remove them" not in result.output
+        assert "Nothing was removed." in result.output
+
+    def test_a_sync_running_blocks_it(self, switched: Any, isolated_home: Path) -> None:
+        with IngestLock(ServicePaths(isolated_home).state):
+            result = prune(input="y\n")
+        assert result.exit_code == 1
+        assert "Another ingest, sync or removal is running" in result.output
+        assert "Nothing was removed." in result.output
+        assert indexed_paths(switched) == {"old.md", "Specs/plan.md", "kept.md"}
+
+    def test_a_document_removed_while_it_asks_isn_t_counted_twice(
+        self, switched: Any, isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def remove_one_meanwhile(_question: str, **_kwargs: Any) -> bool:
+            state = ServicePaths(isolated_home).state
+            manifest = open_manifest(state)
+            records = manifest.documents(COLLECTION, "demo")
+            (record,) = [r for r in records if r.display_path == "old.md"]
+            remove_document("demo", record.document_id, IndexWriter(switched), manifest)
+            manifest.close()
+            return True
+
+        monkeypatch.setattr(cli.typer, "confirm", remove_one_meanwhile)
+        result = prune()
+        assert result.exit_code == 0, result.output
+        assert "Removed 1 document(s) and their 1 chunk(s) from the index." in result.output
+        assert indexed_paths(switched) == {"kept.md"}
+
+    def test_only_what_it_listed_is_removed(
+        self,
+        switched: Any,
+        isolated_home: Path,
+        synced: Path,
+        approved_root: Path,
+        new: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        def sync_the_old_folder_meanwhile(_question: str, **_kwargs: Any) -> bool:
+            # As a serve started before the switch would, still using the old config.
+            write(synced / "late.md", "# Late\n\nText.\n")
+            demo_config(isolated_home, [(synced, FOLDER_URL)], [approved_root])
+            assert sync().exit_code == 0
+            demo_config(isolated_home, [(new, NEW_URL)], [approved_root])
+            return True
+
+        monkeypatch.setattr(cli.typer, "confirm", sync_the_old_folder_meanwhile)
+        result = prune()
+        assert result.exit_code == 0, result.output
+        assert "Removed 2 document(s)" in result.output
+        assert indexed_paths(switched) == {"kept.md", "late.md"}

@@ -52,6 +52,7 @@ from irisk_context_rag.embedding.embedder import (
 from irisk_context_rag.embedding.install import install_models_from
 from irisk_context_rag.index.manifest import (
     COMPLETE,
+    DocumentRecord,
     Manifest,
     ManifestError,
     RunCounts,
@@ -129,9 +130,12 @@ from irisk_context_rag.sync.folders import COMMAND as SYNC_COMMAND
 from irisk_context_rag.sync.folders import (
     FolderPlan,
     Hold,
+    former_folder,
     outermost_folders,
     plan_folder,
+    run_prune,
     run_sync,
+    unlisted_documents,
 )
 from irisk_context_rag.sync.schedule import ScheduledRun, SyncSchedule
 
@@ -729,6 +733,17 @@ def _print_plan_preview(plan: FolderPlan) -> None:
             typer.echo(f"    {_printable(record.display_path)}: {reason}")
 
 
+def _note_unlisted(scope: ProjectScope, records: list[DocumentRecord]) -> None:
+    unlisted = unlisted_documents(scope, records)
+    if unlisted:
+        project = scope.project_id
+        typer.echo(
+            f"Note: {len(unlisted)} document(s) in project '{project}' came from a synced folder "
+            "that's no longer in the config, and a sync leaves them. To remove them:\n"
+            f"  irisk-rag sources prune --project {project}"
+        )
+
+
 def _print_refused_in(plans: list[FolderPlan]) -> int:
     refused = [source for plan in plans for source in plan.resolution.refused]
     _print_refused(Resolution(refused=tuple(refused)))
@@ -751,6 +766,7 @@ def _sync_dry_run(scopes: list[ProjectScope], config: AppConfig) -> None:
                 if plan.hold is None:
                     _print_plan_preview(plan)
             _print_refused_in(plans)
+            _note_unlisted(scope, records)
             typer.echo("")
     except ManifestError as exc:
         typer.echo(str(exc), err=True)
@@ -850,6 +866,8 @@ class _LockedSync:
         refused = _print_refused_in(plans)
         typer.echo(f"\n{_summary(counts, refused)}")
         _print_run_report(_RunReport(counts, sum(chunks), elapsed))
+        # The sync never touches these, so the records read before it still name them.
+        _note_unlisted(scope, records)
         return bool(counts.failed) or any(plan.hold is not None for plan in plans)
 
 
@@ -1760,6 +1778,145 @@ def sources_remove(
         client.close()
     where = ", ".join(collections) if collections else "no collection"
     typer.echo(f"Removed. Its chunks are gone from {where}, and the manifest no longer lists it.")
+
+
+@sources_app.command("prune")
+def sources_prune(
+    project: Annotated[
+        str | None,
+        typer.Option(
+            "--project", help="Project ID. Without it, the config's default_project.",
+            show_default=False,
+        ),
+    ] = None,
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="List what would be removed, and remove nothing. Works with the service stopped.",
+        ),
+    ] = False,
+) -> None:
+    """Remove the documents synced from a folder that's no longer in the config, after asking you
+    once. A sync leaves them, because it reads only the folders in the config. The files
+    themselves aren't touched."""
+    _, config = _load_config_or_exit()
+    project = _project_or_exit(config, project)
+    try:
+        scope = config.scope_for(project)
+    except ConfigError as exc:
+        typer.echo(f"{exc}\nNothing was removed.", err=True)
+        raise typer.Exit(code=1) from None
+    paths = _service_paths()
+    collection = collection_name(_model_set(config.embedding))
+    # Like `sources remove`, a stopped service is reported before anything is listed or asked.
+    client = None if dry_run else _open_writer_or_exit(paths, "Nothing was removed.")
+    try:
+        records = _documents_or_exit(paths, collection, project)
+        found = unlisted_documents(scope, records)
+        if not found:
+            typer.echo(
+                f"No document in project '{project}' comes from a synced folder that's no longer "
+                "in the config. Nothing to remove."
+            )
+            return
+        _print_unlisted(found, len(records) - len(found))
+        if client is None:
+            typer.echo(
+                "Dry run: nothing was removed. To remove them, which asks you first:\n"
+                f"  irisk-rag sources prune --project {project}"
+            )
+            return
+        # D15: removal asks every time, with no option to skip. Here it asks once for the list.
+        if not typer.confirm("Remove them from the index?", default=False):
+            typer.echo("Nothing was removed.")
+            raise typer.Exit(code=1)
+        removed, chunks, left = _prune(
+            client, paths, scope, collection, {record.document_id for record in found}
+        )
+    finally:
+        if client is not None:
+            client.close()
+    typer.echo(
+        f"Removed {removed} document(s) and their {chunks} chunk(s) from the index. "
+        f"{left} document(s) stay in project '{project}'."
+    )
+
+
+def _documents_or_exit(paths: ServicePaths, collection: str, project: str) -> list[DocumentRecord]:
+    manifest = _read_manifest_or_exit(paths)
+    if manifest is None:
+        return []
+    try:
+        return manifest.documents(collection, project)
+    except ManifestError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from None
+    finally:
+        manifest.close()
+
+
+def _print_unlisted(found: list[DocumentRecord], staying: int) -> None:
+    """List the documents `sources prune` would remove, under the folder each came from."""
+    by_folder: dict[str, list[DocumentRecord]] = {}
+    for record in found:
+        by_folder.setdefault(former_folder(record), []).append(record)
+    for folder, records in sorted(by_folder.items()):
+        chunks = sum(record.chunk_count for record in records)
+        typer.echo(
+            f"\nFrom {_printable(folder)}, which is no longer in the config: "
+            f"{len(records)} document(s), {chunks} chunk(s)"
+        )
+        for record in sorted(records, key=lambda record: record.display_path):
+            typer.echo(f"  {_printable(record.display_path)}")
+    chunks = sum(record.chunk_count for record in found)
+    typer.echo(
+        f"\nTo remove: {len(found)} document(s), {chunks} chunk(s), from {len(by_folder)} "
+        f"folder(s). The project's {staying} other document(s) stay, and no file is touched."
+    )
+
+
+def _prune(
+    client: "QdrantClient",
+    paths: ServicePaths,
+    scope: ProjectScope,
+    collection: str,
+    confirmed: set[str],
+) -> tuple[int, int, int]:
+    """Remove the confirmed documents that are still unlisted. Return how many documents and
+    chunks were removed, and how many documents the project keeps."""
+    project = scope.project_id
+    report = _report_result(project)
+    chunks: list[int] = []
+
+    def counted(result: DocumentResult) -> None:
+        chunks.append(result.chunks)
+        report(result)
+
+    try:
+        with IngestLock(paths.state):
+            manifest = open_manifest(paths.state)
+            try:
+                # Listed again under the lock, in case a sync changed the index since.
+                current = unlisted_documents(scope, manifest.documents(collection, project))
+                chosen = [record for record in current if record.document_id in confirmed]
+                counts = run_prune(project, chosen, IndexWriter(client), manifest, counted)
+                left = len(manifest.documents(collection, project))
+            finally:
+                manifest.close()
+    except LockBusyError as exc:
+        typer.echo(f"{exc}. Nothing was removed.", err=True)
+        raise typer.Exit(code=1) from None
+    except (IndexWriteError, ManifestError) as exc:
+        typer.echo(
+            f"{exc}.\nThe removal stopped part way. Running the same command again finishes it.",
+            err=True,
+        )
+        raise typer.Exit(code=1) from None
+    except KeyboardInterrupt:
+        typer.echo("\nStopped. Running the same command again finishes the job.", err=True)
+        raise typer.Exit(code=130) from None
+    return counts.removed, sum(chunks), left
 
 
 @config_app.command("validate")

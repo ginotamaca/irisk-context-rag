@@ -212,7 +212,7 @@ class TestIngest:
         with IngestLock(service.state):
             result = ingest(str(approved_root))
         assert result.exit_code == 1
-        assert "Another ingest or sources remove is running" in result.output
+        assert "Another ingest, sync or removal is running" in result.output
         assert "Nothing was indexed." in result.output
         assert service.client.get_collections().collections == []
 
@@ -460,7 +460,7 @@ class TestSourcesRemove:
         with IngestLock(indexed.state):
             result = remove(indexed.document_id("private.md"), input="y\n")
         assert result.exit_code == 1
-        assert "Another ingest or sources remove is running" in result.output
+        assert "Another ingest, sync or removal is running" in result.output
         assert "Nothing was removed." in result.output
         assert indexed.paths() == {"private.md", "kept.md"}
 
