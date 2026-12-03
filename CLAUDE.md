@@ -18,7 +18,7 @@ Current work follows `docs/future-implementation-plan.md` (F1 to F9), from `docs
    & "$env:SystemRoot\System32\tar.exe" -a -c -f "$env:USERPROFILE\Downloads\irisk-context-rag-backup-<yyyy-mm-dd>-<commit>-<step>.zip" --exclude .venv --exclude .cache --exclude __pycache__ --exclude .pytest_cache --exclude .ruff_cache -C .. irisk-context-rag
    ```
 
-   To restore, unzip it, or clone the GitHub repo, then run `uv sync`. Gino can't use git on the Mac: he downloads `master` from GitHub as a zip and copies it over `~/irisk-context-rag`, as the guides in `docs/guides/` say. Steps Gino follows go in a guide there, not in chat.
+   To restore, unzip it, or clone the GitHub repo, then run `uv sync`. Gino can't use git on the Mac: he downloads the milestone's commit from GitHub as a zip, by a link to `archive/<full commit ID>.zip` in its guide, and copies it over `~/irisk-context-rag`. Never the latest `master`, which may hold a later milestone's code. Steps Gino follows go in a guide there, not in chat.
 
 ## Commands
 

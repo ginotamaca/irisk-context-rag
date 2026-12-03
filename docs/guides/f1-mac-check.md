@@ -2,7 +2,7 @@
 
 The steps for the F1 row under "Pending Mac checks" in [the future plan](../future-implementation-plan.md). Run them on the Mac, in Terminal, then send the filled-in [results](#results) back.
 
-- **Code under test:** the latest `master`, downloaded from GitHub. F1's code is commit `45bdb5c`. Later commits change only Claude Code settings, `CLAUDE.md` and docs, so a newer `master` tests the same code.
+- **Code under test:** F1's commit, `45bdb5c`, downloaded from GitHub by the link in step 1. Don't use the latest `master` from the repo page: once F2 is pushed, it holds F2's code too.
 - **Placeholders:** `<project>` is your project's ID in `config.toml`, and `<home>` is the home folder that `doctor` shows.
 - **Private details:** your real folder path and SharePoint address go only in `config.toml`, never in this repo or in the results.
 - **Optional steps:** 12 and 13. Everything else is needed for the check.
@@ -11,13 +11,12 @@ The steps for the F1 row under "Pending Mac checks" in [the future plan](../futu
 
 ### 1. Download the code
 
-1. Delete any earlier `irisk-context-rag-master` folder or `irisk-context-rag-master.zip` from Downloads, so the new download keeps that name.
-2. Open https://github.com/ginotamaca/irisk-context-rag. Note the 7-character commit ID beside the latest commit, for the results, then click **Code**, then **Download ZIP**.
-3. If Downloads now has an `irisk-context-rag-master` folder, Safari has unpacked it already. If it has only `irisk-context-rag-master.zip`, double-click it to unpack it.
-4. Copy it over your working folder:
+1. Open this link on the Mac. It downloads F1's commit as a zip: https://github.com/ginotamaca/irisk-context-rag/archive/45bdb5c28bd2f81583ec37198a8ec2e122b1bf13.zip
+2. If Downloads now has a folder `irisk-context-rag-45bdb5c28bd2f81583ec37198a8ec2e122b1bf13`, Safari has unpacked it already. If it has only the zip, double-click the zip to unpack it. If Downloads already had that folder from an earlier try, delete the old one first, so the new one keeps the name.
+3. Copy it over your working folder:
 
 ```sh
-ditto ~/Downloads/irisk-context-rag-master ~/irisk-context-rag
+ditto ~/Downloads/irisk-context-rag-45bdb5c28bd2f81583ec37198a8ec2e122b1bf13 ~/irisk-context-rag
 cd ~/irisk-context-rag
 ```
 
@@ -161,7 +160,6 @@ Copy this, fill it in, and send it:
 
 ```text
 F1 Mac check results:
-Commit downloaded (step 1):
 1. pytest, -m models, -m qdrant (last line of each):
 2. Dry run, Accepted and Refused counts:
 3. First sync, from "Done:" onwards, and any "failed" lines:
