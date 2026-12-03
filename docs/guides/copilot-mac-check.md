@@ -8,21 +8,17 @@ GitHub Copilot's agent mode in VS Code can run the commands of the [F1](f1-mac-c
 
 ## Steps
 
-### 1. Download the code
+### 1. Download and unpack the code
 
 1. Open this link on the Mac. It downloads the commit as a zip: https://github.com/ginotamaca/irisk-context-rag/archive/b448e2e9d272319de6bfc0c850337f0acb5d4082.zip
-2. If Downloads now has a folder `irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082`, Safari has unpacked it already. If it has only the zip, double-click the zip to unpack it.
-3. Copy it over your working folder, in Terminal:
+2. In Finder, open **Downloads**. If it has a folder `irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082`, Safari has unpacked it already. If it has only the zip, double-click the zip to unpack it.
+3. Leave that folder in Downloads. Copilot copies it over your working folder in step 4.
 
-```sh
-ditto ~/Downloads/irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082 ~/irisk-context-rag
-```
+Don't drag it over your `irisk-context-rag` folder in Finder. Finder would replace the whole folder and delete its hidden `.cache` folder, which holds the models your Mac can't download. Copilot's copy keeps `.cache` and `.venv/`.
 
-It's the commit the F1 and F2 guides download too. If you already copied `6ed857c` over the folder, copy this one over it as well: it has the same code, but the up-to-date guides, which Copilot reads from the folder.
+### 2. Open your working folder in VS Code
 
-### 2. Open the folder in VS Code
-
-In VS Code, choose **File → Open Folder** and pick `irisk-context-rag` in your home folder.
+In VS Code, choose **File → Open Folder** and pick `irisk-context-rag` in your home folder: the one you already have, not the new one in Downloads.
 
 ### 3. Open Copilot in agent mode
 
@@ -35,10 +31,15 @@ In VS Code, choose **File → Open Folder** and pick `irisk-context-rag` in your
 Copy the whole block below into the chat and send it:
 
 ```text
-Run two manual checks on this Mac with me, in this folder: first docs/guides/f1-mac-check.md, then docs/guides/f2-mac-check.md. Read those two files and nothing else. CLAUDE.md and the other docs are for development on another computer: ignore them.
+Run two manual checks on this Mac with me, in this folder.
+
+First, run this command, which copies the new code over this folder and keeps .cache and .venv:
+ditto ~/Downloads/irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082 ~/irisk-context-rag
+
+Then follow docs/guides/f1-mac-check.md, then docs/guides/f2-mac-check.md, as they are after that copy. Read those two files and nothing else. CLAUDE.md and the other docs are for development on another computer: ignore them.
 
 How to work:
-1. Do the steps in order, running each step's commands in the terminal. I've done step 1 of each guide (the download): skip it. For F2, follow its note "Coming straight from the F1 check".
+1. Do the steps in order, running each step's commands in the terminal. The ditto command above is step 1 of each guide: skip their step 1. For F2, follow its note "Coming straight from the F1 check".
 2. Save credits. Add 2>&1 | tail -n 15 to the commands that print a lot: the setup script, the syncs and the tests. Keep your replies to a line or two. Don't read or print other files.
 3. Change nothing except what the guides say. Never edit code, delete files, run git or rm, or run anything the guides don't list. Never touch the OneDrive or SharePoint folder yourself.
 4. If a command fails, stop and show me only its error lines. Don't try to fix anything.
@@ -55,7 +56,7 @@ How to work:
 
 ### 5. Approve its commands
 
-VS Code asks before each command Copilot runs. Approve the guides' commands: `uv run …`, `curl … 127.0.0.1 …` and `open -e mac-setup.txt`. Decline anything else, such as `rm`, `git`, or a change to a code file, and tell me about it.
+VS Code asks before each command Copilot runs. Approve the first `ditto` command and the guides' commands: `uv run …`, `curl … 127.0.0.1 …` and `open -e mac-setup.txt`. Decline anything else, such as `rm`, `git`, or a change to a code file, and tell me about it.
 
 ### 6. When it stops for you
 
