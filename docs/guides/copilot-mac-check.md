@@ -13,14 +13,15 @@ You do the few steps that need you, such as filling in your settings, opening li
 
 ### 1. Read the current check
 
-Open [`mac-check.md`](mac-check.md) on GitHub and do its **Before you start** part. It has the link that downloads the code to check.
+Open [`mac-check.md`](mac-check.md) on GitHub and do its **Before you start** part.
 
-### 2. Unpack the download
+### 2. Download the code
 
-1. In Finder, open **Downloads**. If it has a folder named `irisk-context-rag-` and a long commit ID, Safari has unpacked the zip already. If it has only the zip, double-click it.
-2. Delete any older `irisk-context-rag-…` folders there, so only the new one is left. Copilot copies the only one it finds.
+1. In Finder, open **Downloads** and delete any `irisk-context-rag-master` folder and zip from an earlier check. Otherwise Safari names the new one `irisk-context-rag-master 2`, and Copilot wouldn't find it.
+2. On the repo page, https://github.com/ginotamaca/irisk-context-rag, click the green **Code** button, then **Download ZIP**. This gets the latest code.
+3. If Downloads now has a folder `irisk-context-rag-master`, Safari has unpacked the zip already. If it has only the zip, double-click it.
 
-Don't use the repo page's **Download ZIP** button, which gets the latest `master` and may hold a later milestone's code. And don't drag the folder over your working folder in Finder: that deletes the hidden `.cache` folder, which holds the models your Mac can't download. Copilot's copy keeps `.cache`, `.venv/` and `mac-setup.txt`.
+Leave the folder there, and don't drag it over your working folder in Finder: that deletes the hidden `.cache` folder, which holds the models your Mac can't download. Copilot's copy keeps `.cache`, `.venv/` and `mac-setup.txt`.
 
 ### 3. Open your working folder in VS Code
 
@@ -41,11 +42,9 @@ Run the current Mac check with me, on this Mac, in this folder.
 
 This workspace's folder is my working folder: run every command in it.
 
-First, find the code I downloaded:
-ls -d ~/Downloads/irisk-context-rag-*/
-If it lists exactly one folder, and its name doesn't end in -master, copy it over this folder with this command, which keeps .cache, .venv and mac-setup.txt:
-ditto <that folder> .
-If it lists no folder, more than one, or a -master folder, stop and tell me.
+First, run this command. It copies the code I downloaded over this folder, and keeps .cache, .venv and mac-setup.txt:
+ditto ~/Downloads/irisk-context-rag-master .
+If it fails, or that folder isn't there, stop and tell me.
 
 Then follow "Steps for Copilot" in docs/guides/mac-check.md, as it is after that copy. Read that file and nothing else. CLAUDE.md and the other docs are for development on another computer: ignore them.
 
@@ -60,7 +59,7 @@ How to work:
 
 ### 6. Approve its commands
 
-VS Code asks before each command Copilot runs. Approve the `ls` and `ditto` commands and the ones the guide lists, such as `uv run …`, `open -e mac-setup.txt` and `curl … 127.0.0.1 …`. Decline anything else, such as `rm`, `git`, or a change to a file, and tell me about it.
+VS Code asks before each command Copilot runs. Approve the `ditto` command and the ones the guide lists, such as `uv run …`, `open -e mac-setup.txt` and `curl … 127.0.0.1 …`. Decline anything else, such as `rm`, `git`, or a change to a file, and tell me about it.
 
 ### 7. Send me the results
 
