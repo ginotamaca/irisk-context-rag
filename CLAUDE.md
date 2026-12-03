@@ -32,6 +32,8 @@ uv run pytest -m network   checks that need the internet, such as Mac package av
 uv run ruff check .        lint
 ```
 
-## Claude Code plugins
+## Claude Code plugins and MCP servers
 
 `.claude/settings.json` enables Astral's `astral` plugin for this repo, added on 2026-12-03: skills for uv, ruff and ty, and ty's language server, which `uvx` downloads on first use. When working with Python, use the `uv`, `ruff` or `ty` skill when relevant. ty isn't one of the checks above. On 2026-12-03 it reported 62 findings, 18 in `src/` and 44 in tests, and the ones checked were type hints it reads more strictly than the code needs, not bugs. Fix one only in code a milestone already changes.
+
+`.mcp.json` adds Mantine's docs server, `@mantine/mcp-server`, run through `npx`, added on 2026-12-03 for the UI in F3. It searches Mantine's docs and component props, and Claude Code asks once to approve it. It serves the current Mantine release, 9 on 2026-12-03, so check that it matches the version F3 installs.
