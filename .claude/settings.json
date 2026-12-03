@@ -1,7 +1,8 @@
 {
   "enabledPlugins": {
     "astral@astral-sh": true,
-    "mcp-server-dev@claude-plugins-official": true
+    "mcp-server-dev@claude-plugins-official": true,
+    "microsoft-docs@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "astral-sh": {
