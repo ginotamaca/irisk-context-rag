@@ -11,6 +11,9 @@ build/
 # macOS
 .DS_Store
 
+# Claude Code: settings.json is shared, settings.local.json is personal
+.claude/settings.local.json
+
 # Real config and secrets never belong in this repo. Only config.example.toml is committed.
 config.toml
 .env

@@ -31,3 +31,7 @@ uv run pytest -m qdrant    tests with a throwaway Qdrant on free ports; the firs
 uv run pytest -m network   checks that need the internet, such as Mac package availability
 uv run ruff check .        lint
 ```
+
+## Claude Code plugins
+
+`.claude/settings.json` enables Astral's `astral` plugin for this repo, added on 2026-12-03: skills for uv, ruff and ty, and ty's language server, which `uvx` downloads on first use. When working with Python, use the `uv`, `ruff` or `ty` skill when relevant. ty isn't one of the checks above. On 2026-12-03 it reported 62 findings, 18 in `src/` and 44 in tests, and the ones checked were type hints it reads more strictly than the code needs, not bugs. Fix one only in code a milestone already changes.
