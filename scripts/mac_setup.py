@@ -383,7 +383,7 @@ description = {values.get("description", "")}
 
 # A folder the OneDrive app syncs from SharePoint: in Finder, right-click it, hold Option and
 # choose Copy "..." as Pathname. On the line after it, sharepoint_url is the same folder in
-# SharePoint, as step 5 of docs/guides/f1-mac-check.md explains. For more folders, repeat the pair.
+# SharePoint, as docs/guides/copilot-mac-check.md explains. For more folders, repeat the pair.
 {pairs}
 
 # Optional. A folder of approved documents for `irisk-rag ingest`, one line per folder.
