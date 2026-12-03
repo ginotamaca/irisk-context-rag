@@ -200,7 +200,7 @@ def _clear_stale_record(paths: ServicePaths) -> bool:
     return True
 
 
-def _port_in_use(port: int) -> bool:
+def port_in_use(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         if os.name == "posix":
             # Qdrant sets this too. Without it, connections closed moments ago would block the port.
@@ -310,7 +310,7 @@ def start_service(
     if problem is not None:
         raise ServiceError(problem)
     for port in (rest_port, grpc_port):
-        if _port_in_use(port):
+        if port_in_use(port):
             raise ServiceError(
                 f"Port {port} on this computer is already in use by another program. Close that "
                 "program, or choose other ports in the [service] section of config.toml"

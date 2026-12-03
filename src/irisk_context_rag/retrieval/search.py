@@ -248,6 +248,15 @@ class SearchTarget:
         )
 
 
+def search_target(
+    client: "QdrantClient", state_dir: Path, collection: str, embedding_model: str, project_id: str
+) -> SearchTarget:
+    """The target `search`, `show` and the API read, so they report the same index. Raises
+    ManifestError if the manifest can't be read."""
+    documents = count_documents(state_dir, collection, project_id)
+    return SearchTarget(client, collection, embedding_model, documents)
+
+
 def _own_hits(points: Sequence[Any], project_id: str, *, scored: bool = True) -> list[Hit]:
     """Keep only the project's chunks. The filter already does this; this is a second guard."""
     return [

@@ -39,6 +39,12 @@ class TestValidConfig:
         config = load_config(REPO_ROOT / "config.example.toml")
         assert list(config.projects) == ["example-project"]
         assert config.limits.allowed_extensions == [".md", ".txt", ".pdf", ".docx"]
+        assert config.default_project == "example-project"
+        assert (config.server.port, config.sync.enabled, config.sync.interval_minutes) == (
+            8080,
+            True,
+            60,
+        )
 
     def test_example_config_warns_about_its_placeholder_folders(self) -> None:
         warnings = config_warnings(load_config(REPO_ROOT / "config.example.toml"))
@@ -267,6 +273,62 @@ class TestOtherSettings:
     ) -> None:
         section = f"[limits]\nmax_file_mb = {size}\n"
         assert "limits.max_file_mb" in problems_for(tmp_path, section + valid_config_text)
+
+
+class TestServeSettings:
+    """default_project, [server] and [sync], added for `irisk-rag serve` (F2)."""
+
+    def test_defaults(self, tmp_path: Path, valid_config_text: str) -> None:
+        config = load_text(tmp_path, valid_config_text)
+        assert config.default_project is None
+        assert config.server.port == 8080
+        assert (config.sync.enabled, config.sync.interval_minutes) == (True, 60)
+
+    def test_settings_are_read(self, tmp_path: Path, valid_config_text: str) -> None:
+        config = load_text(
+            tmp_path,
+            'default_project = "demo"\n[server]\nport = 9000\n'
+            "[sync]\nenabled = false\ninterval_minutes = 15\n" + valid_config_text,
+        )
+        assert config.default_project == "demo"
+        assert config.server.port == 9000
+        assert (config.sync.enabled, config.sync.interval_minutes) == (False, 15)
+
+    def test_default_project_must_be_configured(
+        self, tmp_path: Path, valid_config_text: str
+    ) -> None:
+        problems = problems_for(tmp_path, 'default_project = "other"\n' + valid_config_text)
+        assert "default_project must be one of the projects in this file" in problems
+
+    @pytest.mark.parametrize(
+        ("section", "expected"),
+        [
+            ("[server]\nport = 80\n", "server.port: Input should be greater than or equal to 1024"),
+            ("[server]\nport = 6333\n", "server.port must differ from Qdrant's ports"),
+            ("[server]\nport = 6334\n", "server.port must differ from Qdrant's ports"),
+            ('[server]\nport = "8080"\n', "server.port: Input should be a valid integer"),
+            ('[server]\nhost = "0.0.0.0"\n', "server.host: unknown setting"),
+            ("[sync]\ninterval_minutes = 1\n", "greater than or equal to 5"),
+            ("[sync]\ninterval_minutes = 2000\n", "less than or equal to 1440"),
+            ('[sync]\nenabled = "yes"\n', "sync.enabled: Input should be a valid boolean"),
+        ],
+    )
+    def test_bad_values_are_rejected(
+        self, tmp_path: Path, valid_config_text: str, section: str, expected: str
+    ) -> None:
+        assert expected in problems_for(tmp_path, section + valid_config_text)
+
+    def test_a_named_project_wins_over_the_default(
+        self, tmp_path: Path, valid_config_text: str
+    ) -> None:
+        config = load_text(tmp_path, 'default_project = "demo"\n' + valid_config_text)
+        assert config.resolve_project("other") == "other"  # Callers check it exists.
+        assert config.resolve_project(None) == "demo"
+
+    def test_no_project_and_no_default(self, tmp_path: Path, valid_config_text: str) -> None:
+        config = load_text(tmp_path, valid_config_text)
+        with pytest.raises(ConfigError, match="no default_project"):
+            config.resolve_project(None)
 
 
 class TestReadingTheFile:

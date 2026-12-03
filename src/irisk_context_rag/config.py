@@ -8,6 +8,7 @@ import ipaddress
 import os
 import re
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import unquote, urlsplit
@@ -200,8 +201,25 @@ class SharePointConfig(_StrictModel):
     client_id: str = ""
 
 
+class ServerConfig(_StrictModel):
+    """`irisk-rag serve`. It listens on 127.0.0.1 only: the address isn't a setting."""
+
+    port: Annotated[int, Field(ge=1024, le=65535)] = 8080
+
+
+class SyncConfig(_StrictModel):
+    """The sync that `irisk-rag serve` runs on a schedule, for projects with synced folders."""
+
+    enabled: bool = True
+    # At least 5 minutes: each run loads the models and checks every file in the folders.
+    interval_minutes: Annotated[int, Field(ge=5, le=1440)] = 60
+
+
 class AppConfig(_StrictModel):
+    default_project: str | None = None  # Used when a command or API call names no project.
     service: ServiceConfig = ServiceConfig()
+    server: ServerConfig = ServerConfig()
+    sync: SyncConfig = SyncConfig()
     embedding: EmbeddingConfig = EmbeddingConfig()
     limits: LimitsConfig = LimitsConfig()
     sharepoint: SharePointConfig = SharePointConfig()
@@ -219,6 +237,23 @@ class AppConfig(_StrictModel):
                     "and must start with a letter or digit"
                 )
         return projects
+
+    @model_validator(mode="after")
+    def _defaults_fit(self) -> "AppConfig":
+        if self.default_project is not None and self.default_project not in self.projects:
+            raise ValueError("default_project must be one of the projects in this file")
+        if self.server.port in (self.service.qdrant_port, self.service.qdrant_grpc_port):
+            raise ValueError("server.port must differ from Qdrant's ports in [service]")
+        return self
+
+    def resolve_project(self, project_id: str | None) -> str:
+        """Return the project asked for or, when none is, default_project. Raises ConfigError
+        when there's neither. An unknown project is returned as is, for the caller to check."""
+        if project_id is not None:
+            return project_id
+        if self.default_project is None:
+            raise ConfigError("No project was named, and config.toml has no default_project")
+        return self.default_project
 
     def scope_for(self, project_id: str) -> ProjectScope:
         """Return what a project may ingest, raising ConfigError for an unknown project."""
@@ -262,7 +297,7 @@ def models_dir() -> Path:
     return home_dir() / MODELS_DIR_NAME
 
 
-def _describe(error: dict[str, Any]) -> str:
+def _describe(error: Mapping[str, Any]) -> str:
     location = ".".join(str(part) for part in error["loc"]) or "config"
     if error["type"] == "extra_forbidden":
         return f"{location}: unknown setting"

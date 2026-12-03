@@ -134,11 +134,12 @@ class TestSearch:
         assert "No results." in result.output
 
     def test_cut_text_points_to_show(self, indexed: Index, monkeypatch: pytest.MonkeyPatch) -> None:
+        from irisk_context_rag.retrieval import search as retrieval
         from irisk_context_rag.retrieval.evidence import EvidenceLimits
 
-        real = cli.SearchTarget
+        real = retrieval.SearchTarget  # Built by retrieval.search_target, for the CLI and the API.
         monkeypatch.setattr(
-            cli,
+            retrieval,
             "SearchTarget",
             lambda *args: real(*args, EvidenceLimits(result_chars=200, response_chars=200)),
         )

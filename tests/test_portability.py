@@ -133,6 +133,8 @@ class TestMacPackages:
             "qdrant-client==",
             "grpcio==",
             "psutil==",
+            "fastapi==",
+            "uvicorn==",
         ):
             assert package in resolved
 

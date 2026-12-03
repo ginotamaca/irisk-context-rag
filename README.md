@@ -2,7 +2,7 @@
 
 A local-first Python tool that gives AI coding agents an on-demand project memory. It ingests approved documents, indexes them locally, and returns compact evidence with citations. The agent does the reasoning and writes the answer.
 
-It runs on macOS (Apple Silicon) and is developed on Windows. It's under construction: see the progress log in [`docs/rag-implementation-plan.md`](docs/rag-implementation-plan.md).
+It runs on macOS (Apple Silicon) and is developed on Windows. It's under construction: see the progress logs in [`docs/future-implementation-plan.md`](docs/future-implementation-plan.md), for the current work, and [`docs/rag-implementation-plan.md`](docs/rag-implementation-plan.md), for the core.
 
 ## Setup
 
@@ -24,6 +24,8 @@ uv run irisk-rag config validate
 ```
 
 Set the `IRISK_RAG_HOME` environment variable to use a different home folder.
+
+Set `default_project` at the top of `config.toml` to leave out `--project`: `ingest`, `search`, `show`, `evaluate` and `sources` then use that project, and so does the API.
 
 ## Embedding models
 
@@ -59,7 +61,7 @@ uv run irisk-rag status    # running or stopped, ports, version, disk use; exit 
 uv run irisk-rag stop      # asks Qdrant to shut down, and keeps the index
 ```
 
-`start` writes the index to the `qdrant` folder, its log to `logs/qdrant.log` and its process record to `run/`, all in the home folder. Nothing starts Qdrant automatically, and `search` and `ingest` never start it. An AI agent may suggest `start` or `stop`, but must explain it and ask you first. To remove everything, run `stop` and then delete the home folder.
+`start` writes the index to the `qdrant` folder, its log to `logs/qdrant.log` and its process record to `run/`, all in the home folder. Only `start` and `serve` start Qdrant, when you run them: `search`, `ingest` and `sync` never do. An AI agent may suggest `start` or `stop`, but must explain it and ask you first. To remove everything, run `stop` and then delete the home folder.
 
 ## Checking documents
 
@@ -110,6 +112,37 @@ uv run irisk-rag sync --project example-project
 - **Safety:** if a folder is missing, or has no file to index while documents from it are indexed, the sync removes nothing from it and exits with code 1. A signed-out OneDrive can look like that. A file that's still there but no longer accepted, such as one over the size limit, stays indexed and is reported.
 - **Renames:** a renamed or moved file is removed and indexed again as a new document.
 - **The folder is SharePoint itself:** the tool only reads it, but the OneDrive app syncs both ways, so deleting or editing a file there changes it in SharePoint too. To stop syncing, use **Stop sync** in the OneDrive app's settings, never delete the folder.
+
+## Serving the API
+
+```sh
+uv run irisk-rag serve
+```
+
+It runs until you press Ctrl+C:
+
+- **Qdrant:** started if it isn't running. It keeps running after `serve` stops, so the commands above still work, until `irisk-rag stop`.
+- **The API:** at `http://127.0.0.1:8080`, on this computer only, read-only. `port` in the config's `[server]` section changes the port. The web page that uses it comes in F3.
+- **The scheduled sync:** for each project with `synced_folders`, a sync runs at once, then `interval_minutes` after each run ends (60 by default, in `[sync]`). Each run is `irisk-rag sync` in a process of its own, and writes its output to `logs/sync.log` in the home folder, replacing the last run's. A run that fails is reported, and the next one runs as usual. `enabled = false` turns it off. Ctrl+C ends a sync in progress, and the next sync finishes its job.
+
+The models load on the first search, which takes a few seconds. A change to `config.toml` takes effect when `serve` starts again.
+
+| Request | Returns |
+|---|---|
+| `GET /api/projects` | Each project's ID and description, and `default_project`. No folders or links. |
+| `POST /api/search` | The same evidence as `search --json`. The body is JSON: `query`, and optionally `project`, `top_k`, `identifiers`, `file_types`, `tags`, `path_prefixes` and `modified_after`, as the options of `search`. |
+| `GET /api/chunks/<chunk-id>?project=<project>` | One chunk, as `show --json` gives it |
+| `GET /api/status` | Whether it's healthy, each project's document and chunk counts, the last sync, and what's wrong if anything is |
+| `GET /api/openapi.json` | A description of the API |
+
+For example:
+
+```sh
+curl -s http://127.0.0.1:8080/api/status
+curl -s http://127.0.0.1:8080/api/search -H "Content-Type: application/json" -d '{"query": "how are payment retries scheduled"}'
+```
+
+Nothing in the API writes, removes, starts or stops anything, or opens a file or URL it's given. It reaches Qdrant with the read-only key, so Qdrant refuses any write through it. It answers only requests addressed to `127.0.0.1` or `localhost`, which stops a web page from reaching it through a name of its own, and it logs no requests, so no search lands in a log.
 
 ## Searching
 

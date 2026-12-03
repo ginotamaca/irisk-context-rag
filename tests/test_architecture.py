@@ -110,6 +110,20 @@ FORBIDDEN_IMPORTS = {
         "index.writer",
         *READ_PATH_NEVER_USES,
     ),
+    # The API reads, like retrieval and MCP (future plan, sections 4 and 9). `serve` and the CLI
+    # start Qdrant and the sync, so the web layer can't reach them either.
+    "web": (
+        "connectors",
+        "parsing",
+        "chunking",
+        "ingest",
+        "sync",
+        "index.writer",
+        "mcp_server",
+        "serve",
+        "cli",
+        *READ_PATH_NEVER_USES,
+    ),
 }
 
 
@@ -178,6 +192,8 @@ def test_the_check_really_scans_each_built_package(package: str, module: str) ->
         ("ingest", f"{PACKAGE}.index.writer.IndexWriter"),
         ("retrieval", f"{PACKAGE}.index.manifest.open_manifest_read_only"),
         ("sync", f"{PACKAGE}.ingest.pipeline.ingest_document"),
+        ("web", f"{PACKAGE}.index.reader.open_reader"),
+        ("web", f"{PACKAGE}.retrieval.search.search"),
     ],
 )
 def test_the_check_really_scans_the_index_and_service(name: str, imports: str) -> None:
@@ -245,6 +261,20 @@ class TestTheCheckItself:
             ("retrieval", f"from {PACKAGE}.sync.folders import run_sync\n"),
             ("mcp_server", f"from {PACKAGE}.sync import folders\n"),
             ("connectors", f"from {PACKAGE}.sync.folders import plan_folder\n"),
+            ("web", f"from {PACKAGE}.index.writer import IndexWriter\n"),
+            ("web", f"from {PACKAGE}.service.keys import read_write_key\n"),
+            ("web", f"from {PACKAGE}.service.keys import load_keys\n"),
+            ("web", f"from {PACKAGE}.service.qdrant_process import start_service\n"),
+            ("web", f"from {PACKAGE}.service.qdrant_process import stop_service\n"),
+            ("web", f"from {PACKAGE}.service.setup import install_qdrant\n"),
+            ("web", f"from {PACKAGE}.index.manifest import open_manifest\n"),
+            ("web", f"from {PACKAGE}.ingest.pipeline import remove_document\n"),
+            ("web", f"from {PACKAGE}.connectors.local import LocalConnector\n"),
+            ("web", f"from {PACKAGE}.sync.schedule import SyncSchedule\n"),
+            ("web", f"from {PACKAGE}.serve import SyncProcess\n"),
+            ("web", f"from {PACKAGE} import cli\n"),
+            ("web", f"def lazy():\n    import {PACKAGE}.parsing.pdf_parser\n"),
+            ("sync", f"from {PACKAGE}.web.app import create_app\n"),
         ],
     )
     def test_catches_violations(self, tmp_path: Path, package: str, code: str) -> None:
@@ -290,6 +320,11 @@ class TestTheCheckItself:
             ("parsing", "import unicodedata\n"),
             ("sync", f"from {PACKAGE}.ingest.pipeline import ingest_document\n"),
             ("sync", f"from {PACKAGE}.connectors.local import LocalConnector\n"),
+            ("web", f"from {PACKAGE}.retrieval.search import search\n"),
+            ("web", f"from {PACKAGE}.index.reader import open_reader\n"),
+            ("web", f"from {PACKAGE}.index.manifest import open_manifest_read_only\n"),
+            ("web", f"from {PACKAGE}.service.qdrant_process import service_status\n"),
+            ("web", f"from {PACKAGE}.embedding.embedder import load_embedder\n"),
         ],
     )
     def test_allows_legitimate_imports(self, tmp_path: Path, package: str, code: str) -> None:

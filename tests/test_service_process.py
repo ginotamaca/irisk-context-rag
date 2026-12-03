@@ -282,10 +282,10 @@ class TestPortCheck:
         with socket.socket() as holder:
             holder.bind(("127.0.0.1", 0))
             holder.listen()
-            assert qdrant_process._port_in_use(holder.getsockname()[1])
+            assert qdrant_process.port_in_use(holder.getsockname()[1])
 
     def test_a_free_port_is_not(self) -> None:
-        assert not qdrant_process._port_in_use(free_ports(1)[0])
+        assert not qdrant_process.port_in_use(free_ports(1)[0])
 
 
 class TestCommandsWithoutQdrant:

@@ -101,6 +101,7 @@ from irisk_context_rag.retrieval.search import (
     check_top_k,
     document_paths,
     make_filters,
+    search_target,
     show_chunk,
 )
 from irisk_context_rag.retrieval.search import search as run_search
@@ -112,6 +113,7 @@ from irisk_context_rag.service.qdrant_process import (
     ServiceError,
     ServiceNotRunningError,
     find_running,
+    port_in_use,
     service_status,
     start_service,
     stop_service,
@@ -131,6 +133,7 @@ from irisk_context_rag.sync.folders import (
     plan_folder,
     run_sync,
 )
+from irisk_context_rag.sync.schedule import ScheduledRun, SyncSchedule
 
 if TYPE_CHECKING:
     from qdrant_client import QdrantClient
@@ -299,9 +302,22 @@ def _usage_error(message: str) -> NoReturn:
     raise typer.Exit(code=2)
 
 
+_PROJECT_HELP = "Project ID from the config. Without it, the config's default_project."
+
+
+def _project_or_exit(config: AppConfig, project: str | None) -> str:
+    """The project named, or the config's default_project."""
+    try:
+        return config.resolve_project(project)
+    except ConfigError as exc:
+        _usage_error(f"{exc.message}.")
+
+
 @app.command()
 def ingest(
-    project: Annotated[str, typer.Option("--project", help="Project ID from the config.")],
+    project: Annotated[
+        str | None, typer.Option("--project", help=_PROJECT_HELP, show_default=False)
+    ] = None,
     source: Annotated[
         str | None,
         typer.Argument(help="A local file or folder, or a SharePoint URL.", show_default=False),
@@ -350,6 +366,7 @@ def ingest(
             _usage_error(f"--tag: {exc}.")
 
     _, config = _load_config_or_exit()
+    project = _project_or_exit(config, project)
     if dry_run:
         assert source is not None
         _dry_run(source, project, show_chunks, config)
@@ -867,9 +884,11 @@ def _document_paths_or_exit(paths: ServicePaths, collection: str, project: str) 
 def _search_target(
     client: "QdrantClient", paths: ServicePaths, models: ModelSet, project: str
 ) -> SearchTarget:
-    collection = collection_name(models)
-    documents = len(_document_paths_or_exit(paths, collection, project))
-    return SearchTarget(client, collection, models.dense, documents)
+    try:
+        return search_target(client, paths.state, collection_name(models), models.dense, project)
+    except ManifestError as exc:
+        typer.echo(f"{exc}.\n{_NOTHING_SEARCHED}", err=True)
+        raise typer.Exit(code=1) from None
 
 
 def _evidence_location(location: Location) -> str:
@@ -944,7 +963,9 @@ def search_command(
     query: Annotated[
         str, typer.Argument(help="What to look for, in words or exact names.", show_default=False)
     ],
-    project: Annotated[str, typer.Option("--project", help="Project ID from the config.")],
+    project: Annotated[
+        str | None, typer.Option("--project", help=_PROJECT_HELP, show_default=False)
+    ] = None,
     ids: Annotated[
         list[str] | None,
         typer.Option(
@@ -1010,6 +1031,7 @@ def search_command(
         raise typer.Exit(code=2) from None
 
     _, config = _load_config_or_exit()
+    project = _project_or_exit(config, project)
     _configured_project(config, project)
     paths = _service_paths()
     models = _model_set(config.embedding)
@@ -1036,7 +1058,9 @@ def search_command(
 @app.command()
 def show(
     chunk_id: Annotated[str, typer.Argument(help="A chunk ID from search results.")],
-    project: Annotated[str, typer.Option("--project", help="Project ID from the config.")],
+    project: Annotated[
+        str | None, typer.Option("--project", help=_PROJECT_HELP, show_default=False)
+    ] = None,
     as_json: Annotated[
         bool, typer.Option("--json", help="Print the evidence as JSON, for agents.")
     ] = False,
@@ -1048,6 +1072,7 @@ def show(
         typer.echo(f"{exc}. {_NOTHING_SEARCHED}", err=True)
         raise typer.Exit(code=2) from None
     _, config = _load_config_or_exit()
+    project = _project_or_exit(config, project)
     _configured_project(config, project)
     paths = _service_paths()
     models = _model_set(config.embedding)
@@ -1132,7 +1157,9 @@ def _print_summary(summary: Summary, index: IndexInfo) -> None:
 
 @app.command()
 def evaluate(
-    project: Annotated[str, typer.Option("--project", help="Project ID from the config.")],
+    project: Annotated[
+        str | None, typer.Option("--project", help=_PROJECT_HELP, show_default=False)
+    ] = None,
     questions_file: Annotated[
         Path | None,
         typer.Option(
@@ -1144,6 +1171,7 @@ def evaluate(
 ) -> None:
     """Measure search quality on your own questions. Read-only, like search."""
     _, config = _load_config_or_exit()
+    project = _project_or_exit(config, project)
     _configured_project(config, project)
     paths = _service_paths()
     path = questions_file or questions_path(paths.home, project)
@@ -1325,8 +1353,11 @@ def setup_qdrant() -> None:
 @app.command()
 def start() -> None:
     """Start the Qdrant service in the background. It runs until: irisk-rag stop."""
-    paths = _service_paths()
-    service = _service_config()
+    _start_qdrant(_service_paths(), _service_config())
+
+
+def _start_qdrant(paths: ServicePaths, service: ServiceConfig) -> None:
+    """Start Qdrant, or say it's already running. Exits if it can't."""
     try:
         result = start_service(paths, service.qdrant_port, service.qdrant_grpc_port)
     except (ServiceError, OSError) as exc:
@@ -1338,8 +1369,8 @@ def start() -> None:
     record = result.record
     if result.already_running:
         typer.echo(
-            f"Qdrant is already running (PID {record.pid}, REST port {record.rest_port}). "
-            "Nothing was started."
+            f"Qdrant is already running (PID {record.pid}, REST port {record.rest_port}), "
+            "so it wasn't started again."
         )
         return
     typer.echo(f"Started Qdrant {QDRANT_VERSION} in the background (PID {record.pid}).")
@@ -1495,6 +1526,83 @@ def stop() -> None:
         )
 
 
+@app.command()
+def serve() -> None:
+    """Run the read-only API on this computer, and sync the synced folders on a schedule. It starts
+    Qdrant if it isn't running, and runs until Ctrl+C. Qdrant keeps running after it."""
+    # Imported here, so other commands don't spend time loading the web framework.
+    from irisk_context_rag.serve import api_server
+    from irisk_context_rag.web.app import create_app
+
+    _, config = _load_config_or_exit()
+    paths = _service_paths()
+    port = config.server.port
+    if port_in_use(port):
+        typer.echo(
+            f"Port {port} on this computer is already in use, maybe by another irisk-rag serve. "
+            "Stop it, or choose another port in the [server] section of config.toml. "
+            "Nothing was started.",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    _start_qdrant(paths, config.service)
+    try:
+        check_ready(models_dir(), _model_set(config.embedding))
+    except ModelsNotReadyError as exc:
+        typer.echo(f"Warning: {exc}. Until then, search answers with an error.")
+    schedule = _sync_schedule(config, paths)
+    server = api_server(create_app(config, paths), port)
+    typer.echo(
+        f"The API is at http://{LOOPBACK}:{port}/api/status, on this computer only. "
+        "Press Ctrl+C to stop."
+    )
+    try:
+        if schedule is not None:
+            schedule.start()
+        server.run()
+    except KeyboardInterrupt:
+        pass  # Ctrl+C is how serve ends.
+    finally:
+        if schedule is not None:
+            schedule.stop()
+    typer.echo("Stopped the API and the scheduled sync. Qdrant keeps running until: irisk-rag stop")
+
+
+def _sync_schedule(config: AppConfig, paths: ServicePaths) -> SyncSchedule | None:
+    """The scheduled sync, or None when the config turns it off or has no synced folders."""
+    from irisk_context_rag.serve import SYNC_LOG, SyncProcess, sync_command
+
+    projects = sorted(name for name, project in config.projects.items() if project.synced_folders)
+    if not config.sync.enabled:
+        typer.echo("Scheduled sync: off, because the config's [sync] section says enabled = false.")
+        return None
+    if not projects:
+        typer.echo("Scheduled sync: off, because no project in the config has synced_folders.")
+        return None
+    minutes = config.sync.interval_minutes
+    log = paths.logs / SYNC_LOG
+    process = SyncProcess(sync_command(), log)
+
+    def report(run: ScheduledRun) -> None:
+        when = run.started_at.astimezone().strftime("%H:%M")
+        if run.error is not None:
+            outcome = f"couldn't run ({run.error})"
+        elif run.exit_code == 0:
+            outcome = "done"
+        else:
+            outcome = f"needs attention, exit code {run.exit_code}"
+        typer.echo(
+            f"Scheduled sync from {when}: {outcome}, after {_duration(run.seconds)}. "
+            f"Its output: {log}. The next one starts in {minutes} min."
+        )
+
+    typer.echo(
+        f"Scheduled sync: now, then {minutes} min after each run ends, for project(s) "
+        f"{', '.join(projects)}. Each run replaces its output in {log}"
+    )
+    return SyncSchedule(process.run, minutes * 60, report, process.stop)
+
+
 _DOCUMENT_ID_PREFIX = re.compile(r"[0-9a-f-]{8,36}")
 
 
@@ -1516,10 +1624,17 @@ def _note_unconfigured(config: AppConfig, project: str) -> None:
 
 @sources_app.command("list")
 def sources_list(
-    project: Annotated[str, typer.Option("--project", help="Project ID.")],
+    project: Annotated[
+        str | None,
+        typer.Option(
+            "--project", help="Project ID. Without it, the config's default_project.",
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """List a project's indexed documents. Works with the service stopped."""
     _, config = _load_config_or_exit()
+    project = _project_or_exit(config, project)
     paths = _service_paths()
     models = _model_set(config.embedding)
     collection = collection_name(models)
@@ -1566,10 +1681,17 @@ def sources_remove(
             "other document's ID starts with them."
         ),
     ],
-    project: Annotated[str, typer.Option("--project", help="Project ID.")],
+    project: Annotated[
+        str | None,
+        typer.Option(
+            "--project", help="Project ID. Without it, the config's default_project.",
+            show_default=False,
+        ),
+    ] = None,
 ) -> None:
     """Remove a document from the index, after asking you. The file itself isn't touched."""
     _, config = _load_config_or_exit()
+    project = _project_or_exit(config, project)
     paths = _service_paths()
     wanted = document_id.strip().lower()
     if not _DOCUMENT_ID_PREFIX.fullmatch(wanted):

@@ -3,9 +3,23 @@
 #
 # Unknown settings are errors, so a typo can't silently widen or disable a rule.
 
+# The project that commands and the API use when none is named. It must be one of the projects
+# below, and it stays above every [section], as TOML requires.
+default_project = "example-project"
+
 [service]
 qdrant_port = 6333
 qdrant_grpc_port = 6334
+
+# `irisk-rag serve`: the read-only API, on this computer only (127.0.0.1).
+[server]
+port = 8080
+
+# The sync `irisk-rag serve` runs for projects with synced_folders: once when it starts, then this
+# many minutes after each run ends (5 to 1440).
+[sync]
+enabled = true
+interval_minutes = 60
 
 [embedding]
 dense_model = "BAAI/bge-small-en-v1.5"
