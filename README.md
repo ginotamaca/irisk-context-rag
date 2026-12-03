@@ -130,7 +130,7 @@ uv run irisk-rag sync --project example-project
 - **Renames:** a renamed or moved file is removed and indexed again as a new document.
 - **The folder is SharePoint itself:** the tool only reads it, but the OneDrive app syncs both ways, so deleting or editing a file there changes it in SharePoint too. To stop syncing, use **Stop sync** in the OneDrive app's settings, never delete the folder.
 
-## Serving the API
+## The search page and the API
 
 ```sh
 uv run irisk-rag serve
@@ -138,8 +138,9 @@ uv run irisk-rag serve
 
 It runs until you press Ctrl+C:
 
+- **The search page:** at `http://127.0.0.1:8080/`, which `serve` opens in your default browser once it's ready (`--no-browser` doesn't). Pick a project, ask a question, and read the matching passages, each with its file name, place, modified date and an **Open in SharePoint** link. File types and a modified date narrow the search. The search is in the page's address, so Back and bookmarks return to it. A footer shows when the last sync ran.
 - **Qdrant:** started if it isn't running. It keeps running after `serve` stops, so the commands above still work, until `irisk-rag stop`.
-- **The API:** at `http://127.0.0.1:8080`, on this computer only, read-only. `port` in the config's `[server]` section changes the port. The web page that uses it comes in F3.
+- **The API:** under `http://127.0.0.1:8080/api/`, on this computer only, read-only. `port` in the config's `[server]` section changes the port.
 - **The scheduled sync:** for each project with `synced_folders`, a sync runs at once, then `interval_minutes` after each run ends (60 by default, in `[sync]`). Each run is `irisk-rag sync` in a process of its own, and writes its output to `logs/sync.log` in the home folder, replacing the last run's. A run that fails is reported, and the next one runs as usual. `enabled = false` turns it off. Ctrl+C ends a sync in progress, and the next sync finishes its job.
 
 The models load on the first search, which takes a few seconds. A change to `config.toml` takes effect when `serve` starts again.
@@ -160,6 +161,8 @@ curl -s http://127.0.0.1:8080/api/search -H "Content-Type: application/json" -d 
 ```
 
 Nothing in the API writes, removes, starts or stops anything, or opens a file or URL it's given. It reaches Qdrant with the read-only key, so Qdrant refuses any write through it. It answers only requests addressed to `127.0.0.1` or `localhost`, which stops a web page from reaching it through a name of its own, and it logs no requests, so no search lands in a log.
+
+The page shows passages as plain text, so a document's text never runs as script, and it links only to `https` addresses. Every answer carries a Content-Security-Policy that lets the page load only its own files and call only this API, and tells the browser not to keep search answers.
 
 ## Searching
 
@@ -204,3 +207,17 @@ uv run pytest -m qdrant    # tests that run a throwaway Qdrant on free ports; th
 uv run pytest -m network   # checks that need the internet
 uv run ruff check .        # lint
 ```
+
+The search page is a React app in `ui/`, built with Vite into `src/irisk_context_rag/web/static/`. The built files are committed, so running the tool needs no Node.js. Changing the page needs Node.js 22.12 or later:
+
+```sh
+cd ui
+npm install                # once: the packages go into ui/node_modules (about 190 MB), ignored by git
+npm run dev                # the page with live reload at http://localhost:5173, using a running serve's API
+npm test                   # component tests (Vitest)
+npm run build              # type-check, then build into the Python package: commit the result
+npm run e2e                # after the build: search to SharePoint link in a hidden Edge, against
+                           # synthetic documents (tests/ui_server.py). PLAYWRIGHT_CHANNEL=chrome uses Chrome
+```
+
+After changing the API, run `uv run scripts/export_openapi.py` and then `npm run build`: the page's TypeScript types come from the API's description. `uv run pytest` fails while the committed build is older than `ui/`'s sources, or the page's copy of the API description differs from the API.

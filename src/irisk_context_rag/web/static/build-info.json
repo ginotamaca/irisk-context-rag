@@ -1,0 +1,4 @@
+{
+  "source_sha256": "95df31b3313df17c6d301bc602fa365f0e1441e0b12a440671ce68f7a0733789",
+  "note": "Written by npm run build in ui/. tests/test_ui_build.py checks it against ui/."
+}

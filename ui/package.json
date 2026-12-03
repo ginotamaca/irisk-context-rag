@@ -1,0 +1,45 @@
+{
+  "name": "irisk-context-rag-ui",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The search page that irisk-rag serve shows. Built into src/irisk_context_rag/web/static/.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "types": "openapi-typescript src/api/openapi.json -o src/api/schema.d.ts --default-non-nullable false",
+    "check": "tsc --noEmit",
+    "build": "npm run types && npm run check && vite build",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@mantine/core": "9.8.3",
+    "@mantine/hooks": "9.8.3",
+    "@tanstack/react-query": "5.108.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "7.18.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.14",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "jsdom": "29.1.1",
+    "openapi-typescript": "7.13.0",
+    "postcss": "8.5.34",
+    "postcss-preset-mantine": "1.18.0",
+    "postcss-simple-vars": "7.0.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}

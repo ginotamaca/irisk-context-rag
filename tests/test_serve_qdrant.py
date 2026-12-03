@@ -1,5 +1,6 @@
 """`irisk-rag serve` end to end, as a real command: it starts a throwaway Qdrant, runs the first
-scheduled sync as its own process with the real models, and answers through the API. Run with:
+scheduled sync as its own process with the real models, answers through the API and serves the
+search page. Run with:
 uv run pytest -m qdrant
 
 It also needs the models from -m models, which the first run downloads.
@@ -56,7 +57,7 @@ def test_serve_syncs_on_schedule_and_answers(
     install_models_from(ready_models, home / "models", DEFAULT_MODELS)
 
     process = subprocess.Popen(
-        [sys.executable, "-m", "irisk_context_rag", "serve"],
+        [sys.executable, "-m", "irisk_context_rag", "serve", "--no-browser"],
         env={**os.environ, HOME_ENV_VAR: str(home), "PYTHONUTF8": "1"},
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
@@ -95,6 +96,12 @@ def test_serve_syncs_on_schedule_and_answers(
         assert "Done: 1 indexed, 0 unchanged, 0 failed." in (home / "logs" / "sync.log").read_text(
             encoding="utf-8"
         )
+
+        with _DIRECT.open(f"http://127.0.0.1:{port}/", timeout=30) as response:
+            page = response.read().decode("utf-8")
+        assert '<script type="module" crossorigin src="/assets/index.js">' in page
+        with _DIRECT.open(f"http://127.0.0.1:{port}/assets/index.js", timeout=30) as response:
+            assert response.headers["Content-Type"].startswith("text/javascript")
     finally:
         process.terminate()
         process.wait(30)
@@ -104,4 +111,5 @@ def test_serve_syncs_on_schedule_and_answers(
     assert "Started Qdrant" in output
     assert "Scheduled sync: now, then 5 min after each run ends, for project(s) demo." in output
     assert ": done, after " in output
-    assert f"The API is at http://127.0.0.1:{port}/api/status" in output
+    assert f"The search page is at http://127.0.0.1:{port}/ and the API at" in output
+    assert "Opening" not in output

@@ -15,7 +15,8 @@ DRIVE_PATH = re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]")
 # Two characters on each side, so a regular expression like [^\w\s] isn't mistaken for a path.
 BACKSLASH_PATH = re.compile(r"[\w.-]{2,}\\[\w.-]{2,}")
 PLATFORM_SCRIPT_SUFFIXES = {".ps1", ".bat", ".cmd", ".sh"}
-PRUNED_FOLDERS = {".git", ".venv", ".pytest_cache", ".ruff_cache", "__pycache__"}
+# Folders git ignores, filled by tools. node_modules holds npm's own .cmd and .sh launchers.
+PRUNED_FOLDERS = {".git", ".venv", ".pytest_cache", ".ruff_cache", "__pycache__", "node_modules"}
 
 
 def hard_coded_paths(text: str) -> list[str]:

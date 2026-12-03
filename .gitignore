@@ -21,3 +21,8 @@ config.toml
 
 # The settings for scripts/mac_setup.py, with private paths and links. They stay on the Mac.
 /mac-setup.txt
+
+# The search page's npm packages and test output. Its built files in src/.../web/static/ are committed.
+ui/node_modules/
+ui/test-results/
+ui/playwright-report/

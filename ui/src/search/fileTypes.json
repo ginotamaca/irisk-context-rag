@@ -1,0 +1,6 @@
+[
+  { "value": "pdf", "label": "PDF" },
+  { "value": "docx", "label": "Word" },
+  { "value": "md", "label": "Markdown" },
+  { "value": "txt", "label": "Text" }
+]

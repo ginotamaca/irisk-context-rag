@@ -27,6 +27,15 @@ uv run pytest -m network   checks that need the internet, such as Mac package av
 uv run ruff check .        lint
 ```
 
+The search page (F3) is in `ui/`, on Windows only, as the Mac has no Node.js (FD8). Its built files in `src/irisk_context_rag/web/static/` are committed, and the offline `pytest` fails while they're older than `ui/`'s sources or `ui/src/api/openapi.json` differs from the API:
+
+```text
+uv run scripts/export_openapi.py   after an API change: the description the UI's types come from
+cd ui && npm test                  component tests (Vitest)
+cd ui && npm run build             type-check, then build into the package: commit the result
+cd ui && npm run e2e               Playwright in the installed Edge, against tests/ui_server.py
+```
+
 ## Claude Code plugins and MCP servers
 
 `.claude/settings.json` enables Astral's `astral` plugin for this repo, added on 2026-12-03: skills for uv, ruff and ty, and ty's language server, which `uvx` downloads on first use. When working with Python, use the `uv`, `ruff` or `ty` skill when relevant. ty isn't one of the checks above. On 2026-12-03 it reported 62 findings, 18 in `src/` and 44 in tests, and the ones checked were type hints it reads more strictly than the code needs, not bugs. Fix one only in code a milestone already changes.

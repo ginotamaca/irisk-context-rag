@@ -1,132 +1,86 @@
-# Mac check: switching the synced SharePoint folder
+# Mac check: F3, the search page
 
-The current Mac check, the "Folder switch" row under "Pending Mac checks" in [the future plan](../future-implementation-plan.md). Each new check replaces this file. GitHub Copilot's agent mode runs it, as [`copilot-mac-check.md`](copilot-mac-check.md) explains.
+The current Mac check, the "F3" row under "Pending Mac checks" in [the future plan](../future-implementation-plan.md). Each new check replaces this file. GitHub Copilot's agent mode runs it, as [`copilot-mac-check.md`](copilot-mac-check.md) explains.
 
-It points the Mac's index at another SharePoint folder. You change two settings and confirm the removal yourself. Copilot does the rest and fills in the [results](#results).
+It checks the search page that `irisk-rag serve` now shows, on the Mac, which has no Node.js. Copilot runs the tests and two short checks. You start `serve`, try the page in Safari, and stop `serve`. Copilot fills in the [results](#results).
 
-- **What changes:** `mac-setup.txt` names the new folder, so syncs read it instead of the old one. A sync leaves the documents of a folder taken out of the config, so the new command `irisk-rag sources prune` removes the old folder's 113 documents first. The 12 other documents in your project, indexed before F1 without a SharePoint link, stay.
-- **Code:** the latest `master`, from the repo page's **Download ZIP** button. It holds F2's code plus `sources prune` (from `508e1a7`). The tests run first, so this is also the command's Mac check.
-- **To undo:** put the old two settings back and go through this again. The sync then indexes the old folder again, in about 4 minutes.
+- **What changes:** nothing on the Mac but the code. F3 adds no Python package. The page's built files come in the download, under `src/irisk_context_rag/web/static/`.
+- **Code:** the latest `master`, from the repo page's **Download ZIP** button. It holds F3's code.
+- **Your documents:** the page shows passages from them in Safari. Copilot never asks for a search, so it sees none of their text, and the results hold none.
 
 ## Before you start
 
-1. **Sync the new folder to the Mac.** In SharePoint, open the new folder and click **Sync**, or **Add shortcut to My files**, as you did for the old one in F1. Wait until it appears in Finder. Its files can stay cloud-only: the first sync makes OneDrive download them.
-2. **Stop serve.** If `irisk-rag serve` is running in a Terminal window, press **Ctrl+C** there. It would keep syncing the old folder until it starts again.
+**Stop serve.** If `irisk-rag serve` is running in a Terminal window, press **Ctrl+C** there, so the new code is the one that runs.
 
 Then go on from step 2 of [`copilot-mac-check.md`](copilot-mac-check.md), which downloads the code.
 
-## Your two new settings
-
-When Copilot opens `mac-setup.txt`, change the values of `synced_folder` and `sharepoint_url` to the new folder's, and save. [Your settings in mac-setup.txt](copilot-mac-check.md#your-settings-in-mac-setuptxt) says where each value comes from. Leave the other lines as they are. If the file has more than one `synced_folder` pair, change only the old folder's pair.
-
 ## Steps for Copilot
 
-Run each command in the workspace's folder, exactly as written. Never run `irisk-rag sources prune` without `--dry-run`: I run it myself, in step 6.
+Run each command in the workspace's folder, exactly as written. Never run `irisk-rag serve`, `start` or `stop` yourself: I start and stop `serve` in steps 2 and 5.
 
-### 1. Settings
-
-Tell me: "Change synced_folder and sharepoint_url in mac-setup.txt to the new folder's, as 'Your two new settings' in docs/guides/mac-check.md explains. Save it, and tell me when you're done." Then run:
-
-```sh
-open -e mac-setup.txt
-```
-
-Stop, and wait until I say I'm done.
-
-### 2. Write the config
-
-```sh
-uv run scripts/mac_setup.py 2>&1 | grep -E "^Config:|^  The old one|needs fixing|^  - |^\[(warn|fail)|^Synced folders:|^Ready|^Some of it"
-```
-
-It should print a line starting `Config: updated`, and `Ready.`. If it says the config `already has these settings`, `mac-setup.txt` wasn't changed: stop and tell me. If it lists lines to fix, show them to me and stop.
-
-### 3. Tests
+### 1. Set up and run the tests
 
 ```sh
 uv run scripts/mac_setup.py --tests 2>&1 | tail -n 8
 ```
 
-It takes a few minutes, and should end with `Ready.`. Note the lines starting with `pytest:`, `-m models:` and `-m qdrant:`.
+It takes a few minutes, and should end with `Ready.`. Note the lines starting with `pytest:`, `-m models:` and `-m qdrant:`. The `pytest` run includes a check that the page's built files match its sources in this download. If a line reports failures, show me only that line and stop.
 
-### 4. Qdrant
+### 2. My turn: start serve
 
-```sh
-uv run irisk-rag status 2>&1 | grep -E "^Qdrant service:"
-```
-
-If it says `stopped`, ask me first, then run `uv run irisk-rag start`. It starts Qdrant in the background, reachable only from this Mac, and `uv run irisk-rag stop` stops it and keeps the index.
-
-### 5. What will be removed
+Stop, and tell me: "Your turn. In VS Code, choose Terminal → New Terminal and run the command below. Leave it running. Paste me its line starting `The search page is at`, whether a browser opened the page by itself, and, when it appears, the line starting `Scheduled sync from`." Give me this command:
 
 ```sh
-uv run irisk-rag sources prune --dry-run 2>&1 | tail -n 3
+uv run irisk-rag serve
 ```
 
-It reads the index and removes nothing. Show me its `To remove:` line. It should say 1 folder and about 113 documents, and that the project's other documents stay. If it says `Nothing to remove`, stop and tell me.
+Wait until I paste the lines. The `Scheduled sync from` line should say `done`. Note the port in the address I pasted: 8080, unless `mac-setup.txt` sets another `api_port`.
 
-### 6. My turn: the removal
+### 3. The page's files
 
-Stop, and tell me: "Your turn. In VS Code, choose Terminal → New Terminal and run the command below. Check that the folder it lists is the old one, answer y, and paste me its last line." Give me this command:
+With the port from step 2 in place of 8080:
 
 ```sh
-uv run irisk-rag sources prune
+for p in / /assets/index.js /assets/index.css; do curl -s -o /dev/null -w "%{http_code} %{content_type} $p\n" "http://127.0.0.1:8080$p"; done
 ```
 
-Wait until I paste a line starting `Removed`.
+Each line should start with `200`, and name `text/html`, `text/javascript` and `text/css` in that order.
 
-### 7. What the sync will read
+### 4. My turn: the page in Safari
 
-```sh
-uv run irisk-rag sync --dry-run 2>&1 | grep -E "Accepted:|^Refused \(|Not found|no file to index|^Note:"
-```
+Stop, and show me this list. Wait until I answer each item with yes or no, and a few words if something looked wrong.
 
-Note the `Accepted:` line and the `Refused` count. If it says `Not found`, stop and tell me: the path in `mac-setup.txt` is wrong, or OneDrive isn't syncing the folder.
+> Open the page's address in **Safari**: `http://127.0.0.1:8080/`, with your port. If `serve` opened it in another browser, copy the address into Safari.
+>
+> a. The page shows **Document search**, and **Project** shows your project.
+> b. The footer at the bottom says `Last sync:`, a time, and `completed`.
+> c. Type a question one of your documents answers, and press Enter. Passages appear, each with a file name, its place in the file, a modified date and **Open in SharePoint**.
+> d. Click **Open in SharePoint** on the first passage. SharePoint opens that file, in a new tab.
+> e. Tick one file type your folder holds, such as **PDF** or **Word**, and press **Search**. Only that type's files are listed.
+> f. Press Safari's **Back** button. The search from c comes back, with its passages.
+> g. If a passage has **Show the full passage** under it, click it: more of the passage appears. If none has it, answer "not offered".
 
-### 8. First sync
+### 5. My turn: stop serve
 
-```sh
-uv run irisk-rag sync 2>&1 | grep -E "^(Done:|Indexing took|Note:)|^  failed |Not found|no file to index"
-```
+Stop, and tell me: "Press Ctrl+C in the terminal where serve runs, and paste me its last line." It should start with `Stopped the search page, the API and the scheduled sync.`
 
-OneDrive downloads each cloud-only file as the sync reads it, so this can take many minutes: wait for it. Note the `Done:` and `Indexing took` lines, and how many lines start with `failed`.
-
-### 9. Open a result in SharePoint
-
-Ask me for a question that one of the new folder's documents answers. Then run this, with my question in the quotes:
-
-```sh
-uv run irisk-rag search "<my question>" 2>&1 | grep -m 3 "https://"
-```
-
-Stop, and ask me to Cmd-click the first link and tell you whether SharePoint opened the file, in the new folder.
-
-### 10. Status
-
-```sh
-uv run irisk-rag status 2>&1 | grep -E "documents:|last sync:"
-```
-
-### 11. Results
+### 6. Results
 
 Fill in the block below and show it to me.
 
 ## Results
 
 ```text
-Folder switch results:
-1. Config (step 2): updated? Any [warn] or [fail] line, without paths:
-2. Tests (step 3): the pytest, -m models and -m qdrant lines:
-3. Qdrant (step 4): running, or started in step 4:
-4. Prune dry run (step 5): the "To remove" line:
-5. Prune (step 6): the "Removed" line:
-6. Sync dry run (step 7): the Accepted line, and the Refused count:
-7. First sync (step 8): the Done and "Indexing took" lines, and how many failed:
-8. Search (step 9): did the first link open the file in the new folder in SharePoint?
-9. Status (step 10): the documents and last sync lines:
+F3 Mac check results:
+1. Tests (step 1): the pytest, -m models and -m qdrant lines:
+2. serve (step 2): did a browser open the page by itself, and which? The "Scheduled sync from" line:
+3. Page files (step 3): the three lines:
+4. Safari (step 4): a, b, c, d, e, f, g: yes or no each, and a few words where no:
+5. Anything else that looked wrong, in a few words, without document text:
+6. Ctrl+C (step 5): the last line:
 ```
 
 ## Afterwards
 
-- **The hourly sync:** start `serve` again in Terminal when you want it: `uv run irisk-rag serve`. It syncs the new folder.
-- **The old folder:** the tool no longer reads it. Whether the Mac keeps syncing it is your call, in the OneDrive app. Never delete its files in Finder: the sync is two-way, so that deletes them in SharePoint too.
+- **The hourly sync:** start `serve` again when you want it, in Terminal: `uv run irisk-rag serve`. It opens the search page each time, and `--no-browser` stops that.
+- **Bookmarks:** the page's address holds the search, so a bookmark of a results page runs that search again while `serve` runs.

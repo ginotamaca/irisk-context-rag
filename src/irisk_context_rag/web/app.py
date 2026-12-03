@@ -7,18 +7,26 @@ refuses any write made through it (D10).
 
 Search and show return the same evidence as `irisk-rag search --json` and `show --json`, from the
 same retrieval code. The models load on the first search and stay loaded.
+
+The same app serves the search page (F3) at `/`: the files that `npm run build` in `ui/` writes into
+`static/`, which are committed, so running it needs no Node.js (FD8).
 """
 
+import mimetypes
 import threading
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from importlib.metadata import version
-from typing import TYPE_CHECKING, Literal
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
-from irisk_context_rag.config import AppConfig, ConfigError, models_dir
+from irisk_context_rag.config import AppConfig, ConfigError, ProjectConfig, models_dir
 from irisk_context_rag.embedding.embedder import (
     ModelSet,
     ModelsNotReadyError,
@@ -57,6 +65,33 @@ LOCAL_HOSTS = ("127.0.0.1", "localhost")
 MAX_BODY_BYTES = 64 * 1024  # A search request is a query of up to 2,000 characters and filters.
 SYNC_RUNS = "sync"  # How the manifest names a sync: sync.folders.COMMAND, which web can't import.
 
+STATIC_DIR = Path(__file__).parent / "static"  # The built search page.
+# Windows can map .js to text/plain in its registry, and a browser refuses a module script with
+# that type, because every response says nosniff.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
+
+# What the search page may load: its own files, and this API. Scripts only from this server, so
+# document text can't run as script even if it ever reached the page as HTML. Mantine puts its
+# theme in a <style> element and style attributes, so styles alone allow inline.
+CONTENT_SECURITY_POLICY = "; ".join(
+    (
+        "default-src 'none'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:",
+        "font-src 'self'",
+        "connect-src 'self'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        "frame-ancestors 'none'",
+    )
+)
+
+_NO_PAGE = (
+    "The search page's files are missing from this copy of the tool, so only the API answers, "
+    "under /api/. Download the code again, or build the page with: npm run build, in ui/"
+)
 _NOT_RUNNING = "The Qdrant service isn't running. Start it with: irisk-rag serve, or with start"
 _NO_MODELS = "The embedding models aren't set up. Set them up with: irisk-rag setup models"
 _NO_MANIFEST = "The index's manifest can't be read. Check it with: irisk-rag status"
@@ -322,8 +357,13 @@ def _status(access: _ReadAccess) -> Status:
     )
 
 
-def create_app(config: AppConfig, paths: ServicePaths) -> FastAPI:
-    """The API, over the config as loaded now. A change to config.toml needs a restart."""
+def page_built(static_dir: Path = STATIC_DIR) -> bool:
+    return (static_dir / "index.html").is_file()
+
+
+def create_app(config: AppConfig, paths: ServicePaths, static_dir: Path = STATIC_DIR) -> FastAPI:
+    """The API and the search page, over the config as loaded now. A change to config.toml needs
+    a restart."""
     access = _ReadAccess(config, paths)
     app = FastAPI(
         title="irisk-context-rag",
@@ -335,6 +375,29 @@ def create_app(config: AppConfig, paths: ServicePaths) -> FastAPI:
         max_body_size=MAX_BODY_BYTES,
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(LOCAL_HOSTS), www_redirect=False)
+
+    @app.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        # Answers hold document text, which the browser shouldn't keep on disk. The page's own
+        # files are kept, but checked for a newer build at each load.
+        api = request.url.path.startswith("/api/")
+        response.headers["Cache-Control"] = "no-store" if api else "no-cache"
+        return response
+
+    @app.get("/", include_in_schema=False)
+    def search_page() -> Response:
+        if not page_built(static_dir):
+            return PlainTextResponse(_NO_PAGE, status_code=404)
+        return FileResponse(static_dir / "index.html", media_type="text/html; charset=utf-8")
+
+    if (static_dir / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
 
     @app.get("/api/projects")
     def list_projects() -> ProjectList:
@@ -361,3 +424,16 @@ def create_app(config: AppConfig, paths: ServicePaths) -> FastAPI:
         return _status(access)
 
     return app
+
+
+def api_description() -> dict[str, Any]:
+    """The API's OpenAPI description, which `/api/openapi.json` serves and the UI's TypeScript
+    types are generated from. It doesn't depend on the config, so a placeholder one builds it."""
+    placeholder = AppConfig(
+        projects={
+            "example": ProjectConfig(
+                sharepoint_allow=["https://example.sharepoint.com/sites/Example/Shared Documents"]
+            )
+        }
+    )
+    return create_app(placeholder, ServicePaths(Path("unused"))).openapi()

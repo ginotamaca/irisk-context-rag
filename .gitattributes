@@ -3,3 +3,7 @@
 
 *.pdf binary
 *.docx binary
+
+# Built or generated from ui/ (FD8): diffs of these say nothing, so git shows them as changed only.
+src/irisk_context_rag/web/static/** -diff linguist-generated
+ui/src/api/schema.d.ts linguist-generated

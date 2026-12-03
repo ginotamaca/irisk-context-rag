@@ -1545,12 +1545,17 @@ def stop() -> None:
 
 
 @app.command()
-def serve() -> None:
-    """Run the read-only API on this computer, and sync the synced folders on a schedule. It starts
-    Qdrant if it isn't running, and runs until Ctrl+C. Qdrant keeps running after it."""
+def serve(
+    browser: bool = typer.Option(
+        True, "--browser/--no-browser", help="Open the search page in the default browser."
+    ),
+) -> None:
+    """Run the search page and the read-only API on this computer, and sync the synced folders on a
+    schedule. It starts Qdrant if it isn't running, and runs until Ctrl+C. Qdrant keeps running
+    after it."""
     # Imported here, so other commands don't spend time loading the web framework.
-    from irisk_context_rag.serve import api_server
-    from irisk_context_rag.web.app import create_app
+    from irisk_context_rag import serve as serving
+    from irisk_context_rag.web.app import STATIC_DIR, create_app, page_built
 
     _, config = _load_config_or_exit()
     paths = _service_paths()
@@ -1569,11 +1574,20 @@ def serve() -> None:
     except ModelsNotReadyError as exc:
         typer.echo(f"Warning: {exc}. Until then, search answers with an error.")
     schedule = _sync_schedule(config, paths)
-    server = api_server(create_app(config, paths), port)
+    server = serving.api_server(create_app(config, paths), port)
+    page = f"http://{LOOPBACK}:{port}/"
     typer.echo(
-        f"The API is at http://{LOOPBACK}:{port}/api/status, on this computer only. "
+        f"The search page is at {page} and the API at {page}api/status, on this computer only. "
         "Press Ctrl+C to stop."
     )
+    if not page_built():
+        typer.echo(
+            f"Warning: the search page's files are missing from {STATIC_DIR}, so only the API "
+            "answers. Download the code again, or build them with: npm run build, in ui/"
+        )
+    elif browser:
+        typer.echo("Opening the search page in your browser.")
+        serving.open_when_listening(server, page)
     try:
         if schedule is not None:
             schedule.start()
@@ -1583,7 +1597,10 @@ def serve() -> None:
     finally:
         if schedule is not None:
             schedule.stop()
-    typer.echo("Stopped the API and the scheduled sync. Qdrant keeps running until: irisk-rag stop")
+    typer.echo(
+        "Stopped the search page, the API and the scheduled sync. "
+        "Qdrant keeps running until: irisk-rag stop"
+    )
 
 
 def _sync_schedule(config: AppConfig, paths: ServicePaths) -> SyncSchedule | None:

@@ -20,10 +20,17 @@ from irisk_context_rag import cli, serve
 from irisk_context_rag.cli import app
 from irisk_context_rag.config import load_config
 from irisk_context_rag.embedding.embedder import ModelsNotReadyError
-from irisk_context_rag.serve import SyncProcess, SyncStoppedError, api_server, sync_command
+from irisk_context_rag.serve import (
+    SyncProcess,
+    SyncStoppedError,
+    api_server,
+    open_when_listening,
+    sync_command,
+)
 from irisk_context_rag.service.paths import ServicePaths
 from irisk_context_rag.service.qdrant_process import RunRecord, StartResult
 from irisk_context_rag.sync.schedule import ScheduledRun, SyncSchedule
+from irisk_context_rag.web import app as web
 from irisk_context_rag.web.app import create_app
 from tests.conftest import free_ports
 
@@ -241,7 +248,12 @@ class FakeServer:
 @pytest.fixture
 def stand_ins(monkeypatch: pytest.MonkeyPatch, home: Path) -> dict[str, Any]:
     """Qdrant 'started', the models 'set up', and a web server that returns at once."""
-    seen: dict[str, Any] = {"started": [], "server": None, "while_running": lambda: None}
+    seen: dict[str, Any] = {
+        "started": [],
+        "server": None,
+        "while_running": lambda: None,
+        "opened": [],
+    }
     record = RunRecord(4242, 0.0, "qdrant", 6333, 6334)
 
     def start(_paths: ServicePaths, rest: int, grpc: int) -> StartResult:
@@ -257,11 +269,14 @@ def stand_ins(monkeypatch: pytest.MonkeyPatch, home: Path) -> dict[str, Any]:
     monkeypatch.setattr(cli, "check_ready", lambda _folder, _models: None)
     monkeypatch.setattr(cli, "SyncSchedule", FakeSchedule)
     monkeypatch.setattr(serve, "api_server", server)
+    monkeypatch.setattr(
+        serve, "open_when_listening", lambda _server, url: seen["opened"].append(url)
+    )
     return seen
 
 
-def serve_command() -> Any:
-    return runner.invoke(app, ["serve"])
+def serve_command(*options: str) -> Any:
+    return runner.invoke(app, ["serve", *options])
 
 
 class TestServeCommand:
@@ -273,16 +288,37 @@ class TestServeCommand:
         assert "Scheduled sync: now, then 60 min after each run ends, for project(s) demo." in (
             result.output
         )
-        assert "The API is at http://127.0.0.1:8080/api/status, on this computer only." in (
-            result.output
+        assert (
+            "The search page is at http://127.0.0.1:8080/ and the API at "
+            "http://127.0.0.1:8080/api/status, on this computer only." in result.output
         )
+        assert "Opening the search page in your browser." in result.output
+        assert stand_ins["opened"] == ["http://127.0.0.1:8080/"]
         assert stand_ins["server"].port == 8080
         (schedule,) = FakeSchedule.instances
         assert schedule.interval == 3600
         assert schedule.events == ["start", "stop"]
         assert result.output.rstrip().endswith(
-            "Stopped the API and the scheduled sync. Qdrant keeps running until: irisk-rag stop"
+            "Stopped the search page, the API and the scheduled sync. "
+            "Qdrant keeps running until: irisk-rag stop"
         )
+
+    def test_no_browser_opens_nothing(self, stand_ins: dict[str, Any]) -> None:
+        result = serve_command("--no-browser")
+        assert result.exit_code == 0, result.output
+        assert "The search page is at http://127.0.0.1:8080/" in result.output
+        assert "Opening" not in result.output
+        assert stand_ins["opened"] == []
+
+    def test_a_missing_page_is_a_warning_and_opens_nothing(
+        self, stand_ins: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(web, "page_built", lambda: False)
+        result = serve_command()
+        assert result.exit_code == 0, result.output
+        assert "Warning: the search page's files are missing from " in result.output
+        assert "so only the API answers." in result.output
+        assert stand_ins["opened"] == []
 
     def test_each_scheduled_run_is_reported(self, stand_ins: dict[str, Any], home: Path) -> None:
         when = datetime.fromisoformat("2026-12-03T01:00:00+00:00")
@@ -310,7 +346,7 @@ class TestServeCommand:
         result = serve_command()
         assert result.exit_code == 0, result.output
         assert FakeSchedule.instances[0].events == ["start", "stop"]
-        assert "Stopped the API and the scheduled sync." in result.output
+        assert "Stopped the search page, the API and the scheduled sync." in result.output
 
     def test_the_sync_can_be_turned_off(self, stand_ins: dict[str, Any], home: Path) -> None:
         config = home / "config.toml"
@@ -402,4 +438,55 @@ class TestTheWebServer:
         finally:
             server.should_exit = True
             thread.join(10)
+        assert not thread.is_alive()
+
+
+class FakeListening:
+    """What open_when_listening reads of uvicorn's server."""
+
+    def __init__(self) -> None:
+        self.started = False
+        self.should_exit = False
+
+
+class TestOpenWhenListening:
+    @pytest.fixture
+    def opened(self, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        pages: list[str] = []
+        monkeypatch.setattr(serve, "open_page", pages.append)
+        return pages
+
+    def test_opens_the_page_once_the_server_listens(self, opened: list[str]) -> None:
+        server = FakeListening()
+        thread = open_when_listening(server, "http://127.0.0.1:8080/")  # type: ignore[arg-type]
+        time.sleep(0.3)
+        assert opened == []  # Not before the server listens.
+        server.started = True
+        thread.join(5)
+        assert opened == ["http://127.0.0.1:8080/"]
+
+    def test_a_server_that_stops_first_opens_nothing(self, opened: list[str]) -> None:
+        server = FakeListening()
+        thread = open_when_listening(server, "http://127.0.0.1:8080/")  # type: ignore[arg-type]
+        server.should_exit = True
+        thread.join(5)
+        assert not thread.is_alive()
+        assert opened == []
+
+    def test_a_server_that_never_starts_opens_nothing(self, opened: list[str]) -> None:
+        server = FakeListening()
+        thread = open_when_listening(server, "http://x/", timeout=0.2)  # type: ignore[arg-type]
+        thread.join(5)
+        assert not thread.is_alive()
+        assert opened == []
+
+    def test_a_browser_that_fails_is_ignored(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        def broken(_url: str) -> None:
+            raise OSError("no browser")
+
+        monkeypatch.setattr(serve, "open_page", broken)
+        server = FakeListening()
+        server.started = True
+        thread = open_when_listening(server, "http://x/")  # type: ignore[arg-type]
+        thread.join(5)
         assert not thread.is_alive()
