@@ -14,6 +14,8 @@ GitHub Copilot's agent mode in VS Code can run the commands of the [F1](f1-mac-c
 2. In Finder, open **Downloads**. If it has a folder `irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082`, Safari has unpacked it already. If it has only the zip, double-click the zip to unpack it.
 3. Leave that folder in Downloads. Copilot copies it over your working folder in step 4.
 
+A folder named `irisk-context-rag-master`, from the repo page's **Download ZIP** button, works too: the prompt checks that it's recent enough.
+
 Don't drag it over your `irisk-context-rag` folder in Finder. Finder would replace the whole folder and delete its hidden `.cache` folder, which holds the models your Mac can't download. Copilot's copy keeps `.cache` and `.venv/`.
 
 ### 2. Open your working folder in VS Code
@@ -35,6 +37,9 @@ Run two manual checks on this Mac with me, in this folder.
 
 First, run this command, which copies the new code over this folder and keeps .cache and .venv:
 ditto ~/Downloads/irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082 ~/irisk-context-rag
+If ~/Downloads has a folder irisk-context-rag-master instead, run this one, which checks that it's recent enough first:
+test -f ~/Downloads/irisk-context-rag-master/docs/guides/copilot-mac-check.md && ditto ~/Downloads/irisk-context-rag-master ~/irisk-context-rag
+If it fails, or neither folder is there, stop and tell me.
 
 Then follow docs/guides/f1-mac-check.md, then docs/guides/f2-mac-check.md, as they are after that copy. Read those two files and nothing else. CLAUDE.md and the other docs are for development on another computer: ignore them.
 
