@@ -3,7 +3,8 @@
 The steps for the F2 row under "Pending Mac checks" in [the future plan](../future-implementation-plan.md). Run them on the Mac, in Terminal, then send the filled-in [results](#results) back.
 
 - **Code under test:** commit `6ed857c`, which is F2 plus the Mac setup script, downloaded from GitHub by the link in step 1. Don't use the latest `master` from the repo page: once F3 is pushed, it holds F3's code too.
-- **Before this:** finish the [F1 Mac check](f1-mac-check.md) if you've started it. F2 includes F1, so if F1's check hasn't run yet, this one covers its tests too.
+- **Before this:** the [F1 Mac check](f1-mac-check.md), which uses the same download.
+- **Coming straight from the F1 check:** skip step 1. In step 2, only open `mac-setup.txt`, change `sync_interval_minutes` to `5` and save. In step 3, run `uv run scripts/mac_setup.py` without `--tests`, and for result 1 write "as in F1". Then go on from step 4.
 - **Placeholders:** `<project>` is your project's ID.
 - **Private details:** your folder path, SharePoint address, file names and document text stay out of the results. Counts, yes or no, and the lines asked for are enough.
 - **Two Terminal windows:** `serve` keeps the first one busy until you stop it. Open a second one with **Cmd+N** for the other commands, and run `cd ~/irisk-context-rag` in it first.
