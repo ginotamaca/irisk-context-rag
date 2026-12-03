@@ -2,7 +2,7 @@
 
 The steps for the F1 row under "Pending Mac checks" in [the future plan](../future-implementation-plan.md). Run them on the Mac, in Terminal, then send the filled-in [results](#results) back. After this, the [F2 Mac check](f2-mac-check.md) continues with the same download.
 
-- **Code under test:** commit `6ed857c`, downloaded from GitHub by the link in step 1. It holds F1's code, F2's on top, and the Mac setup script, so one download and one setup cover the F1 and F2 checks. Don't use the latest `master` from the repo page: once F3 is pushed, it holds F3's code too.
+- **Code under test:** commit `b448e2e`, downloaded from GitHub by the link in step 1. It holds F1's code, F2's on top, and the Mac setup script, so one download and one setup cover the F1 and F2 checks. Don't use the latest `master` from the repo page: once F3 is pushed, it holds F3's code too.
 - **Placeholders:** `<project>` is your project's ID, as in `mac-setup.txt`.
 - **Private details:** your real folder path and SharePoint address go only in `mac-setup.txt`, which stays on the Mac, never in this repo or in the results.
 - **Optional steps:** 10 and 11. Everything else is needed for the check.
@@ -12,12 +12,12 @@ The steps for the F1 row under "Pending Mac checks" in [the future plan](../futu
 
 ### 1. Download the code
 
-1. Open this link on the Mac. It downloads the commit as a zip: https://github.com/ginotamaca/irisk-context-rag/archive/6ed857cb8dbe008fbb4e75d086bbf39f68b0275a.zip
-2. If Downloads now has a folder `irisk-context-rag-6ed857cb8dbe008fbb4e75d086bbf39f68b0275a`, Safari has unpacked it already. If it has only the zip, double-click the zip to unpack it. If Downloads already had that folder from an earlier try, delete the old one first, so the new one keeps the name.
+1. Open this link on the Mac. It downloads the commit as a zip: https://github.com/ginotamaca/irisk-context-rag/archive/b448e2e9d272319de6bfc0c850337f0acb5d4082.zip
+2. If Downloads now has a folder `irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082`, Safari has unpacked it already. If it has only the zip, double-click the zip to unpack it. If Downloads already had that folder from an earlier try, delete the old one first, so the new one keeps the name.
 3. Copy it over your working folder:
 
 ```sh
-ditto ~/Downloads/irisk-context-rag-6ed857cb8dbe008fbb4e75d086bbf39f68b0275a ~/irisk-context-rag
+ditto ~/Downloads/irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082 ~/irisk-context-rag
 cd ~/irisk-context-rag
 ```
 

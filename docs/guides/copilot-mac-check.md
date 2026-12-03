@@ -10,12 +10,12 @@ GitHub Copilot's agent mode in VS Code can run the commands of the [F1](f1-mac-c
 
 ### 1. Download the code
 
-1. Open this link on the Mac. It downloads the commit as a zip: https://github.com/ginotamaca/irisk-context-rag/archive/COMMIT_FULL.zip
-2. If Downloads now has a folder `irisk-context-rag-COMMIT_FULL`, Safari has unpacked it already. If it has only the zip, double-click the zip to unpack it.
+1. Open this link on the Mac. It downloads the commit as a zip: https://github.com/ginotamaca/irisk-context-rag/archive/b448e2e9d272319de6bfc0c850337f0acb5d4082.zip
+2. If Downloads now has a folder `irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082`, Safari has unpacked it already. If it has only the zip, double-click the zip to unpack it.
 3. Copy it over your working folder, in Terminal:
 
 ```sh
-ditto ~/Downloads/irisk-context-rag-COMMIT_FULL ~/irisk-context-rag
+ditto ~/Downloads/irisk-context-rag-b448e2e9d272319de6bfc0c850337f0acb5d4082 ~/irisk-context-rag
 ```
 
 It's the commit the F1 and F2 guides download too. If you already copied `6ed857c` over the folder, copy this one over it as well: it has the same code, but the up-to-date guides, which Copilot reads from the folder.
