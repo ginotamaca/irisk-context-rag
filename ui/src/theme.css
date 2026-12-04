@@ -1,0 +1,15 @@
+/* GitHub's dark colours from theme.ts, also in the stylesheet, so the page is drawn in them before
+   the app starts: Mantine only adds the theme's colours once it runs. test/theme.test.ts checks
+   the two copies match. */
+:root {
+  --mantine-color-dark-0: #e6edf3;
+  --mantine-color-dark-1: #c9d1d9;
+  --mantine-color-dark-2: #9198a1;
+  --mantine-color-dark-3: #6e7681;
+  --mantine-color-dark-4: #3d444d;
+  --mantine-color-dark-5: #262c36;
+  --mantine-color-dark-6: #151b23;
+  --mantine-color-dark-7: #0d1117;
+  --mantine-color-dark-8: #010409;
+  --mantine-color-dark-9: #010409;
+}

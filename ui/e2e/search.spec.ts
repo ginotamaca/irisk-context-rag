@@ -66,3 +66,60 @@ test('passage text that holds HTML shows as text, and never runs', async ({ page
   await expect(page).toHaveTitle('Document search');
   expect(problems).toEqual([]);
 });
+
+test.describe('light and dark', () => {
+  const scheme = (page: Page) =>
+    page.evaluate(() => document.documentElement.getAttribute('data-mantine-color-scheme'));
+  const background = (page: Page) =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const GITHUB_DARK = 'rgb(13, 17, 23)'; // #0d1117
+
+  test('switches to dark, and keeps it after a reload', async ({ page }) => {
+    const problems = watchConsole(page);
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Document search' })).toBeVisible();
+    expect(await scheme(page)).toBe('light'); // The browser here reports a light system.
+
+    await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+    expect(await scheme(page)).toBe('dark');
+    expect(await background(page)).toBe(GITHUB_DARK);
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible();
+    expect(await scheme(page)).toBe('dark');
+    expect(problems).toEqual([]);
+  });
+
+  test('the early script alone draws the page dark, before the app runs', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Switch to dark mode' }).click();
+    await page.route('**/assets/index.js', (route) => route.abort()); // No app this time.
+    await page.reload();
+    expect(await scheme(page)).toBe('dark');
+    expect(await background(page)).toBe(GITHUB_DARK);
+  });
+
+  test.describe('on a computer set to dark', () => {
+    test.use({ colorScheme: 'dark' });
+
+    test('starts dark without being asked', async ({ page }) => {
+      await page.goto('/');
+      await expect(page.getByRole('button', { name: 'Switch to light mode' })).toBeVisible();
+      expect(await scheme(page)).toBe('dark');
+    });
+  });
+});
+
+test('Back to top appears on a long page and returns to the top', async ({ page }) => {
+  await page.setViewportSize({ width: 420, height: 500 });
+  await page.goto('/?q=RetryJob');
+  await expect(page.getByRole('article', { name: 'Result E1' })).toBeVisible();
+  const toTop = page.getByRole('button', { name: 'Back to top' });
+  await expect(toTop).toBeHidden();
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(toTop).toBeVisible();
+  await toTop.click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(toTop).toBeHidden();
+});

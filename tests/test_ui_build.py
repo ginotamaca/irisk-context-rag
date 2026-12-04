@@ -66,7 +66,10 @@ def test_the_ui_describes_the_current_api() -> None:
 def test_the_page_loads_only_its_own_files() -> None:
     page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
     scripts = re.findall(r"<script\b[^>]*>", page)
-    assert scripts == ['<script type="module" crossorigin src="/assets/index.js">']
+    assert scripts == [
+        '<script src="/assets/color-scheme.js">',  # Light or dark, before the page is drawn.
+        '<script type="module" crossorigin src="/assets/index.js">',
+    ]
     # No inline script, which the Content-Security-Policy would refuse.
     assert re.search(r"<script\b[^>]*>\s*(?!</script>)\S", page) is None
     for reference in re.findall(r'(?:src|href)="([^"]+)"', page):
@@ -79,6 +82,7 @@ def test_the_built_files_are_all_there() -> None:
     built = sorted(path.relative_to(STATIC_DIR).as_posix() for path in STATIC_DIR.rglob("*"))
     assert built == [
         "assets",
+        "assets/color-scheme.js",
         "assets/index.css",
         "assets/index.js",
         "build-info.json",

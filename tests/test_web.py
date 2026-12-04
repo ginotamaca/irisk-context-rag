@@ -415,7 +415,11 @@ class TestSearchPage:
 
     @pytest.mark.parametrize(
         ("path", "kind"),
-        [("/assets/index.js", "text/javascript"), ("/assets/index.css", "text/css")],
+        [
+            ("/assets/index.js", "text/javascript"),
+            ("/assets/color-scheme.js", "text/javascript"),
+            ("/assets/index.css", "text/css"),
+        ],
     )
     def test_serves_its_files_with_their_types(
         self, api: TestClient, path: str, kind: str

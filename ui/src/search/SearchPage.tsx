@@ -2,6 +2,8 @@ import { Alert, Container, Group, Loader, Stack, Text, Title } from '@mantine/co
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { api, type Evidence } from '../api/client';
+import { BackToTop } from '../layout/BackToTop';
+import { ThemeToggle } from '../layout/ThemeToggle';
 import { ResultCard } from './ResultCard';
 import { type Asked, SearchForm } from './SearchForm';
 import { LastSyncNote, ServiceProblems } from './ServiceStatus';
@@ -77,13 +79,16 @@ export function SearchPage() {
   return (
     <Container size="md" py="xl">
       <Stack gap="lg">
-        <div>
-          <Title order={2}>Document search</Title>
-          <Text c="dimmed">
-            Find passages in a project's approved documents. Each one links to its file in
-            SharePoint.
-          </Text>
-        </div>
+        <Group justify="space-between" align="flex-start" wrap="nowrap">
+          <div>
+            <Title order={2}>Document search</Title>
+            <Text c="dimmed">
+              Find passages in a project's approved documents. Each one links to its file in
+              SharePoint.
+            </Text>
+          </div>
+          <ThemeToggle />
+        </Group>
         <ServiceProblems />
         {projects.isError && (
           <Alert color="red" title="The projects couldn't be loaded">
@@ -112,6 +117,7 @@ export function SearchPage() {
         {question && search.data && <Results evidence={search.data} />}
         <LastSyncNote />
       </Stack>
+      <BackToTop />
     </Container>
   );
 }
