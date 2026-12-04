@@ -279,9 +279,10 @@ A milestone that closes on Windows adds its Mac check here, and every milestone 
 
 ### F4: MCP
 
-- **Build:** `irisk-rag mcp` over stdio, the same tools over HTTP at `/mcp` in the web process, and `docs/agent-usage.md` with a sample MCP config entry.
+- **Check first:** that GitHub Copilot's agent mode on Gino's account may use MCP servers, as an organisation's Copilot policy can turn them off. VS Code's current MCP configuration, through context7, before writing the entry. VS Code also reads a workspace's `.mcp.json`, and this repo's starts Mantine's docs server through `npx`, which the Mac lacks (CLAUDE.md), so F4 decides where the `irisk-rag` entry goes.
+- **Build:** `irisk-rag mcp` over stdio, the same tools over HTTP at `/mcp` in the web process, and `docs/agent-usage.md` with sample MCP config entries for GitHub Copilot in VS Code, which Gino uses on the Mac, and for Claude Code.
 - **Machine changes:** adds `mcp` to `.venv/`.
-- **Test:** the tool list matches an exact snapshot, no tool takes a path or URL, and writes fail with Qdrant's refusal. Mac: a Claude Code session searches through MCP and cites the evidence.
+- **Test:** the tool list matches an exact snapshot, no tool takes a path or URL, and writes fail with Qdrant's refusal. Mac: GitHub Copilot's agent mode in VS Code adds the MCP server from `docs/agent-usage.md`, then searches through it and cites the evidence (Gino, 2026-12-05, as he uses Copilot on the Mac). Unlike the earlier checks, Copilot reads passages from his documents, which is what the tool is for. The results hold no document text.
 - **The proof of concept is complete** once F1 to F4 have passed on the Mac.
 
 ### F5: SharePoint API check and sign-in
