@@ -2,11 +2,11 @@
 
 The current Mac check, the "F3" row under "Pending Mac checks" in [the future plan](../future-implementation-plan.md). Each new check replaces this file. GitHub Copilot's agent mode runs it, as [`copilot-mac-check.md`](copilot-mac-check.md) explains.
 
-It checks the search page that `irisk-rag serve` now shows, on the Mac, which has no Node.js. Copilot runs the tests and two short checks. You start `serve`, try the page in Safari, and stop `serve`. Copilot fills in the [results](#results).
+It checks the search page that `irisk-rag serve` now shows, on the Mac, which has no Node.js. Copilot runs the tests and two short checks. You start `serve`, try the page in Chrome, and stop `serve`. Copilot fills in the [results](#results).
 
 - **What changes:** nothing on the Mac but the code. F3 adds no Python package. The page's built files come in the download, under `src/irisk_context_rag/web/static/`.
 - **Code:** the latest `master`, from the repo page's **Download ZIP** button. It holds F3's code.
-- **Your documents:** the page shows passages from them in Safari. Copilot never asks for a search, so it sees none of their text, and the results hold none.
+- **Your documents:** the page shows passages from them in Chrome. Copilot never asks for a search, so it sees none of their text, and the results hold none.
 
 ## Before you start
 
@@ -46,18 +46,18 @@ for p in / /assets/index.js /assets/index.css; do curl -s -o /dev/null -w "%{htt
 
 Each line should start with `200`, and name `text/html`, `text/javascript` and `text/css` in that order.
 
-### 4. My turn: the page in Safari
+### 4. My turn: the page in Chrome
 
 Stop, and show me this list. Wait until I answer each item with yes or no, and a few words if something looked wrong.
 
-> Open the page's address in **Safari**: `http://127.0.0.1:8080/`, with your port. If `serve` opened it in another browser, copy the address into Safari.
+> Open the page's address in **Chrome**: `http://127.0.0.1:8080/`, with your port. If `serve` opened it in another browser, copy the address into Chrome.
 >
 > a. The page shows **Document search**, and **Project** shows your project.
 > b. The footer at the bottom says `Last sync:`, a time, and `completed`.
 > c. Type a question one of your documents answers, and press Enter. Passages appear, each with a file name, its place in the file, a modified date and **Open in SharePoint**.
 > d. Click **Open in SharePoint** on the first passage. SharePoint opens that file, in a new tab.
 > e. Tick one file type your folder holds, such as **PDF** or **Word**, and press **Search**. Only that type's files are listed.
-> f. Press Safari's **Back** button. The search from c comes back, with its passages.
+> f. Press Chrome's **Back** button. The search from c comes back, with its passages.
 > g. If a passage has **Show the full passage** under it, click it: more of the passage appears. If none has it, answer "not offered".
 
 ### 5. My turn: stop serve
@@ -75,7 +75,7 @@ F3 Mac check results:
 1. Tests (step 1): the pytest, -m models and -m qdrant lines:
 2. serve (step 2): did a browser open the page by itself, and which? The "Scheduled sync from" line:
 3. Page files (step 3): the three lines:
-4. Safari (step 4): a, b, c, d, e, f, g: yes or no each, and a few words where no:
+4. Chrome (step 4): a, b, c, d, e, f, g: yes or no each, and a few words where no:
 5. Anything else that looked wrong, in a few words, without document text:
 6. Ctrl+C (step 5): the last line:
 ```
