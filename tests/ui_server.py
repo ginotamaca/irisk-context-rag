@@ -26,9 +26,9 @@ from irisk_context_rag.index.manifest import open_manifest
 from irisk_context_rag.index.writer import IndexWriter
 from irisk_context_rag.ingest import pipeline
 from irisk_context_rag.ingest.pipeline import IndexTarget
+from irisk_context_rag.retrieval import access
 from irisk_context_rag.service.paths import ServicePaths
 from irisk_context_rag.sync.folders import outermost_folders, plan_folder, run_sync
-from irisk_context_rag.web import app as web
 from irisk_context_rag.web.app import create_app
 from tests.conftest import DEFAULT_MODELS
 from tests.index_helpers import FAKE_DIMENSIONS, FakeEmbedder, memory_client, write
@@ -117,10 +117,10 @@ sharepoint_url = "{FOLDER_URL}"
 
     shared = _OneCallAtATime(client)
     running = SimpleNamespace(running=True, ready=True)
-    web.open_reader = lambda _paths: shared
-    web.load_embedder = lambda _folder, _models: embedder
-    web.check_ready = lambda _folder, _models: None
-    web.service_status = lambda _paths: running
+    access.open_reader = lambda _paths: shared
+    access.load_embedder = lambda _folder, _models: embedder
+    access.check_ready = lambda _folder, _models: None
+    access.service_status = lambda _paths: running
     return create_app(config, paths)
 
 

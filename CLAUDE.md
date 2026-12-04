@@ -42,7 +42,7 @@ cd ui && npm run e2e               Playwright in the installed Edge, against tes
 
 `.mcp.json` adds Mantine's docs server, `@mantine/mcp-server`, run through `npx`, added on 2026-12-03 for the UI in F3. It searches Mantine's docs and component props, and Claude Code asks once to approve it. It serves the current Mantine release, 9 on 2026-12-03, so check that it matches the version F3 installs.
 
-The official `mcp-server-dev` plugin, added on 2026-12-03 for F4 and the later security milestone, has skills for designing MCP tools, serving them over HTTP and signing agents in. It recommends the third-party FastMCP 3 package, but FD7 chose the official MCP Python SDK, which stands unless Gino changes it. Its version facts were last checked in March 2026, so F4 checks them against the current MCP spec, through context7, first.
+The official `mcp-server-dev` plugin, added on 2026-12-03 for F4 and the later security milestone, has skills for designing MCP tools, serving them over HTTP and signing agents in. It recommends the third-party FastMCP 3 package, but FD7 chose the official MCP Python SDK, which stands unless Gino changes it. Its version facts were last checked in March 2026. F4 checked the current ones through context7 on 2026-12-05: spec version 2026-07-28 and SDK `mcp` 2.3.0, which the future plan's section 7 records.
 
 The official `microsoft-docs` plugin, added on 2026-12-03 for F5 to F7, connects Microsoft's Learn docs server (`https://learn.microsoft.com/api/mcp`, no sign-in) and adds skills that search it. Use it for Graph, SharePoint, MSAL and Entra; routine Windows shell questions don't need it. Its queries go to Microsoft, so keep them generic: no tenant, site, folder or file names (rule 5).
 

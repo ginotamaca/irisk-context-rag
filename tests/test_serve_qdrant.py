@@ -17,7 +17,12 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+import anyio
+import httpx2
 import pytest
+from mcp import Client
+from mcp.client.stdio import StdioServerParameters
+from mcp.client.streamable_http import streamable_http_client
 
 from irisk_context_rag.config import HOME_ENV_VAR
 from irisk_context_rag.embedding.install import install_models_from
@@ -37,6 +42,23 @@ def call(port: int, path: str, body: dict[str, Any] | None = None) -> Any:
     )
     with _DIRECT.open(request, timeout=30) as response:
         return json.loads(response.read())
+
+
+def mcp_search(server: str | StdioServerParameters, arguments: dict[str, Any]) -> Any:
+    """search_evidence through the MCP SDK's client, as an agent's client calls it."""
+
+    async def run() -> Any:
+        if isinstance(server, str):  # Without proxy settings, as the other calls here.
+            http = httpx2.AsyncClient(trust_env=False, timeout=60)
+            transport: Any = streamable_http_client(server, http_client=http)
+        else:
+            transport = server
+        async with Client(transport, read_timeout_seconds=120) as client:
+            result = await client.call_tool("search_evidence", arguments)
+        assert not result.is_error, result.content
+        return result.structured_content
+
+    return anyio.run(run)
 
 
 def test_serve_syncs_on_schedule_and_answers(
@@ -97,6 +119,21 @@ def test_serve_syncs_on_schedule_and_answers(
             encoding="utf-8"
         )
 
+        # The same search through MCP, as agents make it: over HTTP from serve, and over stdio
+        # from `irisk-rag mcp`, which loads the real models in its own process.
+        query = {"query": "When is RetryJob called?"}
+        http = mcp_search(f"http://127.0.0.1:{port}/mcp", query)
+        stdio = mcp_search(
+            StdioServerParameters(
+                command=sys.executable,
+                args=["-m", "irisk_context_rag", "mcp"],
+                env={**os.environ, HOME_ENV_VAR: str(home), "PYTHONUTF8": "1"},
+            ),
+            query,
+        )
+        assert http == evidence
+        assert stdio == evidence
+
         with _DIRECT.open(f"http://127.0.0.1:{port}/", timeout=30) as response:
             page = response.read().decode("utf-8")
         assert '<script type="module" crossorigin src="/assets/index.js">' in page
@@ -112,4 +149,5 @@ def test_serve_syncs_on_schedule_and_answers(
     assert "Scheduled sync: now, then 5 min after each run ends, for project(s) demo." in output
     assert ": done, after " in output
     assert f"The search page is at http://127.0.0.1:{port}/ and the API at" in output
+    assert f"MCP for AI agents is at http://127.0.0.1:{port}/mcp." in output
     assert "Opening" not in output

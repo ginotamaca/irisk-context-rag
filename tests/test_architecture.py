@@ -102,12 +102,18 @@ FORBIDDEN_IMPORTS = {
         "index.writer",
         *READ_PATH_NEVER_USES,
     ),
+    # MCP reads through retrieval.access, as the API does, and the web app serves it at /mcp (F4).
+    # So it has the web layer's limits, and can't reach the web layer itself.
     "mcp_server": (
         "connectors",
         "parsing",
+        "chunking",
         "ingest",
         "sync",
         "index.writer",
+        "web",
+        "serve",
+        "cli",
         *READ_PATH_NEVER_USES,
     ),
     # The API reads, like retrieval and MCP (future plan, sections 4 and 9). `serve` and the CLI
@@ -119,7 +125,6 @@ FORBIDDEN_IMPORTS = {
         "ingest",
         "sync",
         "index.writer",
-        "mcp_server",
         "serve",
         "cli",
         *READ_PATH_NEVER_USES,
@@ -192,8 +197,11 @@ def test_the_check_really_scans_each_built_package(package: str, module: str) ->
         ("ingest", f"{PACKAGE}.index.writer.IndexWriter"),
         ("retrieval", f"{PACKAGE}.index.manifest.open_manifest_read_only"),
         ("sync", f"{PACKAGE}.ingest.pipeline.ingest_document"),
-        ("web", f"{PACKAGE}.index.reader.open_reader"),
-        ("web", f"{PACKAGE}.retrieval.search.search"),
+        ("retrieval", f"{PACKAGE}.index.reader.open_reader"),
+        ("retrieval", f"{PACKAGE}.service.qdrant_process.service_status"),
+        ("web", f"{PACKAGE}.retrieval.access.ReadAccess"),
+        ("web", f"{PACKAGE}.mcp_server.server.http_endpoint"),
+        ("mcp_server", f"{PACKAGE}.retrieval.access.ReadAccess"),
     ],
 )
 def test_the_check_really_scans_the_index_and_service(name: str, imports: str) -> None:
@@ -275,6 +283,15 @@ class TestTheCheckItself:
             ("web", f"from {PACKAGE} import cli\n"),
             ("web", f"def lazy():\n    import {PACKAGE}.parsing.pdf_parser\n"),
             ("sync", f"from {PACKAGE}.web.app import create_app\n"),
+            ("mcp_server", f"from {PACKAGE}.web.app import create_app\n"),
+            ("mcp_server", f"from {PACKAGE} import cli\n"),
+            ("mcp_server", f"from {PACKAGE}.serve import api_server\n"),
+            ("mcp_server", f"from {PACKAGE}.chunking.chunker import chunk_document\n"),
+            ("mcp_server", f"from {PACKAGE}.service.keys import load_keys\n"),
+            ("mcp_server", f"from {PACKAGE}.service.setup import install_qdrant\n"),
+            ("mcp_server", f"from {PACKAGE}.connectors.local import LocalConnector\n"),
+            ("mcp_server", f"from {PACKAGE}.ingest.pipeline import remove_document\n"),
+            ("retrieval", f"from {PACKAGE}.service.qdrant_process import stop_service\n"),
         ],
     )
     def test_catches_violations(self, tmp_path: Path, package: str, code: str) -> None:
@@ -325,6 +342,11 @@ class TestTheCheckItself:
             ("web", f"from {PACKAGE}.index.manifest import open_manifest_read_only\n"),
             ("web", f"from {PACKAGE}.service.qdrant_process import service_status\n"),
             ("web", f"from {PACKAGE}.embedding.embedder import load_embedder\n"),
+            ("web", f"from {PACKAGE}.mcp_server.server import http_endpoint\n"),
+            ("web", f"from {PACKAGE}.retrieval.access import ReadAccess\n"),
+            ("mcp_server", f"from {PACKAGE}.retrieval.access import ReadAccess\n"),
+            ("retrieval", f"from {PACKAGE}.service.qdrant_process import service_status\n"),
+            ("retrieval", f"from {PACKAGE}.service.keys import KeysMissingError\n"),
         ],
     )
     def test_allows_legitimate_imports(self, tmp_path: Path, package: str, code: str) -> None:

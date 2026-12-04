@@ -17,6 +17,7 @@ from irisk_context_rag import cli
 from irisk_context_rag.cli import app as cli_app
 from irisk_context_rag.config import load_config
 from irisk_context_rag.index import reader, schema
+from irisk_context_rag.retrieval import access
 from irisk_context_rag.service.keys import READ_WRITE_KEY_FILE
 from irisk_context_rag.web import app as web
 from tests.conftest import DEFAULT_MODELS, Instance
@@ -30,7 +31,7 @@ runner = CliRunner()
 @pytest.fixture
 def indexed(instance: Instance, approved_root: Path, monkeypatch: pytest.MonkeyPatch) -> Instance:
     embedder = FakeEmbedder()
-    for module in (cli, web):
+    for module in (cli, access):
         monkeypatch.setattr(module, "check_ready", lambda _folder, _models: None)
         monkeypatch.setattr(module, "load_embedder", lambda _folder, _models: embedder)
     write(approved_root / "payments.md", f"# Payments\n\n## Retries\n\n{TARGET_TEXT}\n")
@@ -77,7 +78,7 @@ def test_the_api_s_connection_can_t_write(
             refused.append(caught.value.status_code or 0)
         return client
 
-    monkeypatch.setattr(web, "open_reader", checked)
+    monkeypatch.setattr(access, "open_reader", checked)
     response = api(indexed).post("/api/search", json={"query": "RetryJob", "project": "demo"})
     assert response.status_code == 200
     assert refused == [403, 403]

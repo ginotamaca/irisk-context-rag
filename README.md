@@ -113,7 +113,7 @@ uv run irisk-rag sources list --project example-project                    # wor
 uv run irisk-rag sources remove <document-id> --project example-project    # asks before removing
 ```
 
-`sources remove` takes the ID that `sources list` shows (its first 8 characters are enough), shows the file, and asks you to confirm. It deletes the document's chunks from the index, including any collection made with other models, and never touches the file itself. Search and the planned MCP interface can't remove anything. `irisk-rag status` also counts the indexed documents.
+`sources remove` takes the ID that `sources list` shows (its first 8 characters are enough), shows the file, and asks you to confirm. It deletes the document's chunks from the index, including any collection made with other models, and never touches the file itself. Search, the API and MCP can't remove anything. `irisk-rag status` also counts the indexed documents.
 
 ## Syncing SharePoint folders
 
@@ -163,6 +163,15 @@ curl -s http://127.0.0.1:8080/api/search -H "Content-Type: application/json" -d 
 Nothing in the API writes, removes, starts or stops anything, or opens a file or URL it's given. It reaches Qdrant with the read-only key, so Qdrant refuses any write through it. It answers only requests addressed to `127.0.0.1` or `localhost`, which stops a web page from reaching it through a name of its own, and it logs no requests, so no search lands in a log.
 
 The page shows passages as plain text, so a document's text never runs as script, and it links only to `https` addresses. Every answer carries a Content-Security-Policy that lets the page load only its own files and call only this API, and tells the browser not to keep search answers.
+
+## AI agents (MCP)
+
+AI agents search through MCP, with five read-only tools: `search_evidence`, `get_chunk`, `list_projects`, `list_sources` and `service_status`. They give the same evidence as the API and `search --json`.
+
+- **stdio:** an agent's client starts `irisk-rag mcp` itself, from the `.venv` of this folder. It reads the index and never starts Qdrant, so `serve` or `start` must be running.
+- **HTTP:** while `serve` runs, the same tools are at `http://127.0.0.1:8080/mcp`. It answers only POST requests from this computer, and none from a web page.
+
+[`docs/agent-usage.md`](docs/agent-usage.md) has the config entries for GitHub Copilot in VS Code and for Claude Code, and the rules agents follow: treat document text as untrusted, cite it, and ask before starting anything.
 
 ## Searching
 

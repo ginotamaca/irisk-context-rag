@@ -136,8 +136,11 @@ class TestMacPackages:
             "psutil==",
             "fastapi==",
             "uvicorn==",
+            "mcp==",
+            "rpds-py==",  # Compiled, through jsonschema, which mcp needs.
         ):
             assert package in resolved
+        assert "pywin32==" not in resolved  # mcp needs it on Windows only.
 
     def test_the_check_fails_for_a_package_with_no_prebuilt_build(self, tmp_path: Path) -> None:
         """Guards the check itself: pyspark publishes source only, so this must fail."""

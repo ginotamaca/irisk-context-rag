@@ -1550,9 +1550,9 @@ def serve(
         True, "--browser/--no-browser", help="Open the search page in the default browser."
     ),
 ) -> None:
-    """Run the search page and the read-only API on this computer, and sync the synced folders on a
-    schedule. It starts Qdrant if it isn't running, and runs until Ctrl+C. Qdrant keeps running
-    after it."""
+    """Run the search page, the read-only API and MCP for agents on this computer, and sync the
+    synced folders on a schedule. It starts Qdrant if it isn't running, and runs until Ctrl+C.
+    Qdrant keeps running after it."""
     # Imported here, so other commands don't spend time loading the web framework.
     from irisk_context_rag import serve as serving
     from irisk_context_rag.web.app import STATIC_DIR, create_app, page_built
@@ -1580,6 +1580,7 @@ def serve(
         f"The search page is at {page} and the API at {page}api/status, on this computer only. "
         "Press Ctrl+C to stop."
     )
+    typer.echo(f"MCP for AI agents is at {page}mcp. docs/agent-usage.md has their config.")
     if not page_built():
         typer.echo(
             f"Warning: the search page's files are missing from {STATIC_DIR}, so only the API "
@@ -1601,6 +1602,27 @@ def serve(
         "Stopped the search page, the API and the scheduled sync. "
         "Qdrant keeps running until: irisk-rag stop"
     )
+
+
+@app.command()
+def mcp() -> None:
+    """Run the read-only MCP server over stdio, for an AI agent's client, whose config entry runs
+    this command. It reads the index and never starts Qdrant: serve or start does."""
+    # Imported here, so other commands don't spend time loading the MCP SDK.
+    from irisk_context_rag.mcp_server.server import run_stdio
+    from irisk_context_rag.retrieval.access import ReadAccess
+
+    _, config = _load_config_or_exit()  # Its errors go to stderr: stdout is the protocol's.
+    if sys.stdin.isatty():
+        typer.echo(
+            "This is the MCP server for an AI agent, whose client starts it and talks to it "
+            "through stdin and stdout. Press Ctrl+C to stop it.",
+            err=True,
+        )
+    try:
+        run_stdio(ReadAccess(config, _service_paths()))
+    except KeyboardInterrupt:
+        pass
 
 
 def _sync_schedule(config: AppConfig, paths: ServicePaths) -> SyncSchedule | None:

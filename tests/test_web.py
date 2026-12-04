@@ -23,6 +23,7 @@ from irisk_context_rag.index import schema
 from irisk_context_rag.index.manifest import RunCounts, open_manifest
 from irisk_context_rag.index.writer import IndexWriter
 from irisk_context_rag.ingest import pipeline
+from irisk_context_rag.retrieval import access
 from irisk_context_rag.service.paths import ServicePaths
 from irisk_context_rag.service.qdrant_process import ServiceNotRunningError
 from irisk_context_rag.sync.folders import COMMAND as SYNC_COMMAND
@@ -73,12 +74,12 @@ def indexed(
     index.add()
     index.add("other")
     monkeypatch.setattr(client, "close", lambda: None)
-    for module in (cli, web):
+    for module in (cli, access):
         monkeypatch.setattr(module, "open_reader", lambda _paths: client)
         monkeypatch.setattr(module, "load_embedder", lambda _folder, _models: index.embedder)
-    monkeypatch.setattr(web, "check_ready", lambda _folder, _models: None)
+    monkeypatch.setattr(access, "check_ready", lambda _folder, _models: None)
     running = SimpleNamespace(running=True, ready=True)  # What the status route reads.
-    monkeypatch.setattr(web, "service_status", lambda _paths: running)
+    monkeypatch.setattr(access, "service_status", lambda _paths: running)
     return index
 
 
@@ -212,7 +213,7 @@ class TestWhenSomethingIsMissing:
         def stopped(_paths: object) -> None:
             raise ServiceNotRunningError()
 
-        monkeypatch.setattr(web, "open_reader", stopped)
+        monkeypatch.setattr(access, "open_reader", stopped)
         response = api.post("/api/search", json={"query": "RetryJob"})
         assert response.status_code == 503
         assert "isn't running" in response.json()["detail"]
@@ -224,7 +225,7 @@ class TestWhenSomethingIsMissing:
         def missing(_folder: object, _models: object) -> None:
             raise ModelsNotReadyError("The embedding models aren't set up yet")
 
-        monkeypatch.setattr(web, "load_embedder", missing)
+        monkeypatch.setattr(access, "load_embedder", missing)
         response = api.post("/api/search", json={"query": "RetryJob"})
         assert response.status_code == 503
         assert "irisk-rag setup models" in response.json()["detail"]
@@ -238,7 +239,7 @@ class TestWhenSomethingIsMissing:
             loads.append(_models)
             return indexed.embedder
 
-        monkeypatch.setattr(web, "load_embedder", load)
+        monkeypatch.setattr(access, "load_embedder", load)
         for _ in range(3):
             assert api.post("/api/search", json={"query": "RetryJob"}).status_code == 200
         assert len(loads) == 1
@@ -310,7 +311,7 @@ class TestStatus:
         assert last["started_at"].endswith("Z")
 
     def test_the_package_names_syncs_as_the_sync_does(self) -> None:
-        assert web.SYNC_RUNS == SYNC_COMMAND
+        assert access.SYNC_RUNS == SYNC_COMMAND
 
     def test_with_nothing_set_up(self, api: TestClient) -> None:
         """A fresh home folder: no Qdrant, no models and no index, and still an answer."""
@@ -335,6 +336,7 @@ class TestReadOnlySurface:
         ("GET", "/api/openapi.json"),
         ("HEAD", "/api/openapi.json"),
         ("GET", "/"),  # The search page.
+        ("POST", "/mcp"),  # The MCP tools, which tests/test_mcp.py lists.
     }
 
     def test_the_routes_are_exactly_these(self, api: TestClient) -> None:

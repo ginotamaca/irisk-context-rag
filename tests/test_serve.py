@@ -292,6 +292,7 @@ class TestServeCommand:
             "The search page is at http://127.0.0.1:8080/ and the API at "
             "http://127.0.0.1:8080/api/status, on this computer only." in result.output
         )
+        assert "MCP for AI agents is at http://127.0.0.1:8080/mcp." in result.output
         assert "Opening the search page in your browser." in result.output
         assert stand_ins["opened"] == ["http://127.0.0.1:8080/"]
         assert stand_ins["server"].port == 8080
