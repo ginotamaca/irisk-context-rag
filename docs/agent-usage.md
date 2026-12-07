@@ -143,7 +143,7 @@ Check it with `/mcp` in Claude Code, which lists the server and its five tools. 
 | The server doesn't start | Check the command's path in the entry, and that `.venv/` exists. Its output, or running the command in a terminal, shows config errors. |
 | "No project was named, and config.toml has no default_project" | Name the project in the request, or set `default_project` in `config.toml`. |
 | The server runs, but the agent doesn't use it | Ask for the irisk-rag tools by name, and check the server is enabled in the agent's tool list. |
-| Copilot says MCP servers are turned off or managed by your organisation | The policy above is off, and only its admins can turn it on. Meanwhile, `uv run scripts/mcp_check.py "a question"`, in the tool's folder, checks the server without an agent: over stdio and HTTP, with counts and links but no document text. |
+| Copilot says MCP servers are turned off or managed by your organisation | The policy above is off, and only its admins can turn it on. Meanwhile, `uv run scripts/mcp_check.py "a question"`, in the tool's folder, checks the server without an agent: over stdio and HTTP, with counts and links but no document text. For Copilot to search from the terminal instead, in any repo, paste [`guides/copilot-search-setup.txt`](guides/copilot-search-setup.txt) into its agent mode, in the tool's folder: it adds the rules above to your personal Copilot instructions, with `irisk-rag search --json` in place of the tools. |
 
 ## Privacy
 
