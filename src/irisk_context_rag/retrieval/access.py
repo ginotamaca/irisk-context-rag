@@ -7,9 +7,11 @@ ReadError, whose message is safe to show: it never quotes document text or Qdran
 """
 
 import threading
+import unicodedata
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Literal
+from urllib.parse import unquote, urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict
 
@@ -21,7 +23,11 @@ from irisk_context_rag.embedding.embedder import (
     check_ready,
     load_embedder,
 )
-from irisk_context_rag.index.manifest import ManifestError, open_manifest_read_only
+from irisk_context_rag.index.manifest import (
+    DocumentRecord,
+    ManifestError,
+    open_manifest_read_only,
+)
 from irisk_context_rag.index.reader import open_reader
 from irisk_context_rag.index.schema import collection_name
 from irisk_context_rag.retrieval.evidence import DEFAULT_LIMITS, Evidence
@@ -141,6 +147,98 @@ class SourceList(_Model):
     offset: int
     sources: list[SourceInfo]
     next_offset: int | None  # Where the next page starts, or None after the last one.
+
+
+class FolderLocation(_Model):
+    """An approved folder that holds indexed documents. Paths are stored relative to it, so a
+    search can pick one of its subfolders but not the approved folder itself."""
+
+    url: str | None  # Its address in SharePoint, or None for documents without a SharePoint link.
+    documents: int
+
+
+class FolderInfo(_Model):
+    """A folder of indexed documents, which a search covers with path_prefixes=[path]."""
+
+    path: str  # Relative to its approved folder, with "/", as path_prefixes takes it.
+    documents: int  # The documents such a search covers, in this folder and its subfolders.
+    location: int | None  # Its approved folder, in locations, or None if more than one holds it.
+    url: str | None  # The folder in SharePoint, when one SharePoint location holds it.
+
+
+class FolderList(_Model):
+    """A project's folders, for the search page's folder filter. Local paths are left out."""
+
+    project: str
+    locations: list[FolderLocation]  # SharePoint folders in address order, then the others.
+    folders: list[FolderInfo]  # In path order, each folder before its subfolders.
+
+
+def sharepoint_parts(web_url: str | None, parts: Sequence[str]) -> tuple[str, list[str]] | None:
+    """Where a document's SharePoint link puts its approved folder: that folder's address, and
+    the link's segments, still encoded, for each part of the document's path.
+
+    The sync builds a link from its synced folder's address and the file's path in that folder,
+    one encoded segment per part (`sharepoint_link` in connectors/local.py), and the path that
+    search filters on is the same file's path in its approved folder. A link whose last segments
+    aren't that path isn't used.
+    """
+    if not web_url or not parts:
+        return None
+    link = urlsplit(web_url)
+    segments = link.path.split("/")[1:]
+    if link.scheme != "https" or not link.hostname or len(segments) <= len(parts):
+        return None
+    tail = segments[-len(parts) :]
+    if [unicodedata.normalize("NFC", unquote(segment)) for segment in tail] != list(parts):
+        return None
+    base = "/" + "/".join(segments[: -len(parts)])
+    return urlunsplit(("https", link.netloc, base, "", "")), tail
+
+
+@dataclass
+class _Folder:
+    documents: int = 0
+    links: dict[str | None, str | None] = field(default_factory=dict)  # Location: folder URL.
+
+
+def folder_list(project: str, records: Sequence[DocumentRecord]) -> FolderList:
+    """The folders that hold a project's documents, grouped by approved folder."""
+    counts: dict[str | None, int] = {}
+    folders: dict[str, _Folder] = {}
+    for record in records:
+        parts = [part for part in record.display_path.split("/") if part]
+        linked = sharepoint_parts(record.web_url, parts)
+        location = linked[0] if linked else None
+        counts[location] = counts.get(location, 0) + 1
+        for depth in range(1, len(parts)):  # Every folder above the file.
+            folder = folders.setdefault("/".join(parts[:depth]), _Folder())
+            folder.documents += 1
+            folder.links[location] = (
+                f"{location}/{'/'.join(linked[1][:depth])}" if linked and location else None
+            )
+
+    sharepoint = sorted((url for url in counts if url), key=str.casefold)
+    order: list[str | None] = [*sharepoint, None] if None in counts else [*sharepoint]
+    position = {url: number for number, url in enumerate(order)}
+
+    def info(path: str, folder: _Folder) -> FolderInfo:
+        # A path in two approved folders matches in both, so it belongs to neither.
+        (location, url), *others = folder.links.items()
+        if others:
+            return FolderInfo(path=path, documents=folder.documents, location=None, url=None)
+        return FolderInfo(
+            path=path, documents=folder.documents, location=position[location], url=url
+        )
+
+    return FolderList(
+        project=project,
+        locations=[FolderLocation(url=url, documents=counts[url]) for url in order],
+        folders=[
+            info(path, folders[path])
+            for path in sorted(folders, key=lambda path: [p.casefold() for p in path.split("/")])
+        ],
+    )
 
 
 class _SharedEmbedder:
@@ -283,16 +381,7 @@ class ReadAccess:
         if not 1 <= limit <= MAX_SOURCES:
             raise ReadError("input", f"limit must be from 1 to {MAX_SOURCES}")
         project = self.project(project)
-        try:
-            manifest = open_manifest_read_only(self.paths.state)
-            records = []
-            if manifest is not None:
-                try:
-                    records = manifest.documents(self.collection, project)
-                finally:
-                    manifest.close()
-        except ManifestError:
-            raise ReadError("unavailable", NO_MANIFEST) from None
+        records = self._documents(project)
         page = records[offset : offset + limit]
         end = offset + len(page)
         return SourceList(
@@ -317,6 +406,24 @@ class ReadAccess:
             ],
             next_offset=end if end < len(records) else None,
         )
+
+    def folders(self, project: str | None = None) -> FolderList:
+        """The folders of the project's indexed documents, and where each is in SharePoint. It
+        reads only the manifest, so it works while Qdrant is stopped."""
+        project = self.project(project)
+        return folder_list(project, self._documents(project))
+
+    def _documents(self, project: str) -> list[DocumentRecord]:
+        try:
+            manifest = open_manifest_read_only(self.paths.state)
+            if manifest is None:
+                return []
+            try:
+                return manifest.documents(self.collection, project)
+            finally:
+                manifest.close()
+        except ManifestError:
+            raise ReadError("unavailable", NO_MANIFEST) from None
 
     def _chunk_counts(self, projects: list[str]) -> dict[str, int] | None:
         try:

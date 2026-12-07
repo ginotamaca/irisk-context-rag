@@ -21,6 +21,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Folders
+         * @description The folders of a project's indexed documents, for the search page's folder filter: a
+         *     search covers one with path_prefixes. SharePoint addresses, never local paths.
+         */
+        get: operations["list_folders_api_folders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/search": {
         parameters: {
             query?: never;
@@ -106,6 +127,43 @@ export interface components {
             results: components["schemas"]["Result"][];
             /** Truncated */
             truncated: boolean;
+        };
+        /**
+         * FolderInfo
+         * @description A folder of indexed documents, which a search covers with path_prefixes=[path].
+         */
+        FolderInfo: {
+            /** Path */
+            path: string;
+            /** Documents */
+            documents: number;
+            /** Location */
+            location: number | null;
+            /** Url */
+            url: string | null;
+        };
+        /**
+         * FolderList
+         * @description A project's folders, for the search page's folder filter. Local paths are left out.
+         */
+        FolderList: {
+            /** Project */
+            project: string;
+            /** Locations */
+            locations: components["schemas"]["FolderLocation"][];
+            /** Folders */
+            folders: components["schemas"]["FolderInfo"][];
+        };
+        /**
+         * FolderLocation
+         * @description An approved folder that holds indexed documents. Paths are stored relative to it, so a
+         *     search can pick one of its subfolders but not the approved folder itself.
+         */
+        FolderLocation: {
+            /** Url */
+            url: string | null;
+            /** Documents */
+            documents: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -330,6 +388,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectList"];
+                };
+            };
+        };
+    };
+    list_folders_api_folders_get: {
+        parameters: {
+            query?: {
+                project?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

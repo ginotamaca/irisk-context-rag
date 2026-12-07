@@ -2,8 +2,8 @@
 // The documents are synthetic: tests/ui_server.py holds them.
 import { expect, type Page, test } from '@playwright/test';
 
-const LINK =
-  'https://example.sharepoint.com/sites/Demo/Shared%20Documents/Approved/Retries/payments.md?web=1';
+const FOLDER = 'https://example.sharepoint.com/sites/Demo/Shared%20Documents/Approved';
+const LINK = `${FOLDER}/Retries/payments.md?web=1`;
 const HOSTILE =
   "<img src=x onerror=\"document.title='hacked'\"><script>document.title='hacked'</script>";
 
@@ -64,6 +64,34 @@ test('passage text that holds HTML shows as text, and never runs', async ({ page
   await expect(card).toContainText(`${HOSTILE} as plain words.`);
   await expect(card.locator('img, script')).toHaveCount(0);
   await expect(page).toHaveTitle('Document search');
+  expect(problems).toEqual([]);
+});
+
+test('a SharePoint folder narrows the search, and opens in SharePoint', async ({ page, context }) => {
+  const problems = watchConsole(page);
+  await page.goto('/?q=template');
+  await expect(page.getByRole('article')).toHaveCount(2); // Every folder: both documents.
+
+  const picker = page.getByRole('combobox', { name: 'SharePoint folder' });
+  const folderLink = page.getByRole('link', { name: 'Open folder in SharePoint' });
+  await expect(picker).toHaveValue('All folders');
+  await expect(folderLink).toHaveAttribute('href', FOLDER);
+
+  await picker.click();
+  await page.getByRole('option', { name: 'Retries' }).click();
+  await expect(picker).toHaveValue('Retries');
+  await expect(page.getByText('Demo › Shared Documents › Approved › Retries · 1 document')).toBeVisible();
+  await expect(folderLink).toHaveAttribute('href', `${FOLDER}/Retries`);
+  await page.getByRole('button', { name: 'Search' }).click();
+
+  await expect(page).toHaveURL(/\/\?project=demo&folder=Retries&q=template$/);
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await expect(page.getByRole('article')).toContainText('payments.md');
+
+  const [tab] = await Promise.all([context.waitForEvent('page'), folderLink.click()]);
+  await tab.waitForLoadState();
+  expect(tab.url()).toBe(`${FOLDER}/Retries`);
+  expect(await tab.evaluate(() => window.opener)).toBeNull();
   expect(problems).toEqual([]);
 });
 

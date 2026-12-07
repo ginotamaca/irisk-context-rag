@@ -30,6 +30,7 @@ from starlette.routing import Route
 from irisk_context_rag.config import AppConfig, ProjectConfig
 from irisk_context_rag.mcp_server.server import HTTP_PATH, http_endpoint
 from irisk_context_rag.retrieval.access import (
+    FolderList,
     ProjectList,
     ReadAccess,
     ReadError,
@@ -154,6 +155,12 @@ def create_app(config: AppConfig, paths: ServicePaths, static_dir: Path = STATIC
     @app.get("/api/projects")
     def list_projects() -> ProjectList:
         return access.projects()
+
+    @app.get("/api/folders")
+    def list_folders(project: str | None = None) -> FolderList:
+        """The folders of a project's indexed documents, for the search page's folder filter: a
+        search covers one with path_prefixes. SharePoint addresses, never local paths."""
+        return _answer(lambda: access.folders(project))
 
     @app.post("/api/search")
     def search_evidence(request: SearchRequest) -> Evidence:

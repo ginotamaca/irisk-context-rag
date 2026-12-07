@@ -24,6 +24,53 @@
         }
       }
     },
+    "/api/folders": {
+      "get": {
+        "summary": "List Folders",
+        "description": "The folders of a project's indexed documents, for the search page's folder filter: a\nsearch covers one with path_prefixes. SharePoint addresses, never local paths.",
+        "operationId": "list_folders_api_folders_get",
+        "parameters": [
+          {
+            "name": "project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/search": {
       "post": {
         "summary": "Search Evidence",
@@ -219,6 +266,108 @@
           "truncated"
         ],
         "title": "Evidence"
+      },
+      "FolderInfo": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "documents",
+          "location",
+          "url"
+        ],
+        "title": "FolderInfo",
+        "description": "A folder of indexed documents, which a search covers with path_prefixes=[path]."
+      },
+      "FolderList": {
+        "properties": {
+          "project": {
+            "type": "string",
+            "title": "Project"
+          },
+          "locations": {
+            "items": {
+              "$ref": "#/components/schemas/FolderLocation"
+            },
+            "type": "array",
+            "title": "Locations"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/FolderInfo"
+            },
+            "type": "array",
+            "title": "Folders"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project",
+          "locations",
+          "folders"
+        ],
+        "title": "FolderList",
+        "description": "A project's folders, for the search page's folder filter. Local paths are left out."
+      },
+      "FolderLocation": {
+        "properties": {
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url",
+          "documents"
+        ],
+        "title": "FolderLocation",
+        "description": "An approved folder that holds indexed documents. Paths are stored relative to it, so a\nsearch can pick one of its subfolders but not the approved folder itself."
       },
       "HTTPValidationError": {
         "properties": {

@@ -18,6 +18,31 @@ export function sharePointLink(url: string | null): string | null {
   }
 }
 
+/** Where a SharePoint folder is, from its address: the site, the library and the folders, such
+ * as "Demo › Shared Documents › Approved". Null for an address that isn't one. */
+export function sharePointPlace(url: string): string | null {
+  let parts: string[];
+  try {
+    parts = new URL(url).pathname.split('/').filter(Boolean);
+  } catch {
+    return null;
+  }
+  const names = parts.map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part; // Not encoded as an address should be: shown as it is.
+    }
+  });
+  if (names[0] === 'sites' || names[0] === 'teams') names.shift();
+  return names.length > 0 ? names.join(' › ') : null;
+}
+
+/** A folder's path as the folder list shows it, such as "Requirements / Payments". */
+export function folderLabel(path: string): string {
+  return path.split('/').join(' / ');
+}
+
 export function place(location: Location): string {
   const parts: string[] = [];
   if (location.section) parts.push(location.section);

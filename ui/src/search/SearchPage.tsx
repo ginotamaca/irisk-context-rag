@@ -8,11 +8,12 @@ import { ResultCard } from './ResultCard';
 import { type Asked, SearchForm } from './SearchForm';
 import { LastSyncNote, ServiceProblems } from './ServiceStatus';
 
-// The search lives in the address (?project=…&q=…&type=…&after=…), so Back, Forward and
-// bookmarks return to it.
+// The search lives in the address (?project=…&folder=…&q=…&type=…&after=…), so Back, Forward
+// and bookmarks return to it.
 function readAsked(params: URLSearchParams): Asked {
   return {
     project: params.get('project'),
+    folder: params.get('folder') || null,
     question: params.get('q') ?? '',
     fileTypes: params.getAll('type'),
     modifiedAfter: params.get('after') ?? '',
@@ -22,6 +23,7 @@ function readAsked(params: URLSearchParams): Asked {
 function writeAsked(asked: Asked): URLSearchParams {
   const params = new URLSearchParams();
   if (asked.project) params.set('project', asked.project);
+  if (asked.folder) params.set('folder', asked.folder);
   params.set('q', asked.question);
   for (const type of asked.fileTypes) params.append('type', type);
   if (asked.modifiedAfter) params.set('after', asked.modifiedAfter);
@@ -58,11 +60,12 @@ export function SearchPage() {
   const question = asked.question.trim();
 
   const search = useQuery({
-    queryKey: ['search', project, question, asked.fileTypes, asked.modifiedAfter],
+    queryKey: ['search', project, asked.folder, question, asked.fileTypes, asked.modifiedAfter],
     queryFn: () =>
       api.search({
         query: question,
         project,
+        path_prefixes: asked.folder ? [asked.folder] : [],
         file_types: asked.fileTypes,
         modified_after: asked.modifiedAfter || null,
       }),

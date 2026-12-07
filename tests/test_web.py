@@ -18,11 +18,13 @@ from typer.testing import CliRunner
 from irisk_context_rag import cli
 from irisk_context_rag.cli import app as cli_app
 from irisk_context_rag.config import load_config
+from irisk_context_rag.connectors.local import LocalConnector
 from irisk_context_rag.embedding.embedder import ModelsNotReadyError
 from irisk_context_rag.index import schema
-from irisk_context_rag.index.manifest import RunCounts, open_manifest
+from irisk_context_rag.index.manifest import DocumentRecord, RunCounts, open_manifest
 from irisk_context_rag.index.writer import IndexWriter
 from irisk_context_rag.ingest import pipeline
+from irisk_context_rag.ingest.pipeline import IndexTarget, run_ingest
 from irisk_context_rag.retrieval import access
 from irisk_context_rag.service.paths import ServicePaths
 from irisk_context_rag.service.qdrant_process import ServiceNotRunningError
@@ -330,6 +332,7 @@ class TestStatus:
 class TestReadOnlySurface:
     ROUTES = {
         ("GET", "/api/projects"),
+        ("GET", "/api/folders"),
         ("POST", "/api/search"),
         ("GET", "/api/chunks/{chunk_id}"),
         ("GET", "/api/status"),
@@ -355,7 +358,9 @@ class TestReadOnlySurface:
         assert isinstance(mount.app, StaticFiles)
 
     @pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE"])
-    @pytest.mark.parametrize("path", ["/api/projects", "/api/status", "/", "/assets/index.js"])
+    @pytest.mark.parametrize(
+        "path", ["/api/projects", "/api/folders", "/api/status", "/", "/assets/index.js"]
+    )
     def test_no_route_takes_a_write(self, api: TestClient, method: str, path: str) -> None:
         assert api.request(method, path).status_code == 405
 
@@ -387,6 +392,7 @@ class TestReadOnlySurface:
         paths = api.get("/api/openapi.json").json()["paths"]
         assert sorted(paths) == [
             "/api/chunks/{chunk_id}",
+            "/api/folders",
             "/api/projects",
             "/api/search",
             "/api/status",
@@ -402,6 +408,183 @@ class TestReadOnlySurface:
     @pytest.mark.parametrize("host", ["127.0.0.1:8080", "localhost:8080", "localhost"])
     def test_this_computer_s_names_are_accepted(self, api: TestClient, host: str) -> None:
         assert api.get("/api/projects", headers={"host": host}).status_code == 200
+
+
+SYNCED_FOLDER_URL = "https://example.sharepoint.com/sites/Demo/Shared Documents/Approved"
+SYNCED_LOCATION = "https://example.sharepoint.com/sites/Demo/Shared%20Documents/Approved"
+# Each file's text differs, so search never merges two of them as near-identical copies (D28).
+SYNCED_FILES = {
+    "Requirements/Payments/rules.md": "Card payments are retried twice.",
+    "Requirements/scope.txt": "The scope covers invoices only.",
+    "Design Notés/screens.md": "The dashboard shows three charts.",
+    "top.md": "Read the overview first.",
+}
+LOCAL_FILES = {
+    "Requirements/legacy.md": "Cheques were accepted until last year.",
+    "specs/api.md": "The endpoint returns a list of accounts.",
+    "readme.md": "Old documents from the first trial.",
+}
+
+
+@pytest.fixture
+def two_folders(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, isolated_home: Path
+) -> TestClient:
+    """A synced folder and a local root in one project, indexed through the real ingest path, so
+    the links are the ones a sync makes. Search reads the in-memory Qdrant."""
+    synced = tmp_path / "CloudStorage" / "Approved"
+    local = tmp_path / "old-docs"
+    for folder, files in ((synced, SYNCED_FILES), (local, LOCAL_FILES)):
+        for name, text in files.items():
+            write(folder / name, f"# Notes\n\n{text}\n")
+    isolated_home.mkdir()
+    config_file = isolated_home / "config.toml"
+    config_file.write_text(
+        f"""
+default_project = "demo"
+
+[projects.demo]
+local_roots = ["{local.as_posix()}"]
+[[projects.demo.synced_folders]]
+local = "{synced.as_posix()}"
+sharepoint_url = "{SYNCED_FOLDER_URL}"
+
+[projects.other]
+local_roots = ["{local.as_posix()}"]
+""",
+        encoding="utf-8",
+    )
+    config = load_config(config_file)
+    monkeypatch.setattr(pipeline, "parse_document", parse_in_process)
+    client = memory_client()
+    writer = IndexWriter(client)
+    writer.ensure_collection(COLLECTION, DEFAULT_MODELS, FAKE_DIMENSIONS)
+    embedder = FakeEmbedder()
+    manifest = open_manifest(isolated_home / "state")
+    try:
+        target = IndexTarget(writer, manifest, COLLECTION, DEFAULT_MODELS, embedder, 60)
+        scope = config.scope_for("demo")
+        connector = LocalConnector()
+        for folder in (synced, local):
+            accepted = connector.resolve(str(folder), scope).accepted
+            run_ingest(accepted, connector, scope, target, (), None, list().append)
+    finally:
+        manifest.close()
+    monkeypatch.setattr(client, "close", lambda: None)
+    monkeypatch.setattr(access, "open_reader", lambda _paths: client)
+    monkeypatch.setattr(access, "load_embedder", lambda _folder, _models: embedder)
+    return TestClient(web.create_app(config, ServicePaths(isolated_home)), BASE_URL)
+
+
+class TestFolders:
+    def test_each_folder_with_its_place_in_sharepoint(self, two_folders: TestClient) -> None:
+        response = two_folders.get("/api/folders")
+        assert response.status_code == 200
+        assert response.json() == {
+            "project": "demo",
+            "locations": [
+                {"url": SYNCED_LOCATION, "documents": 4},
+                {"url": None, "documents": 3},  # The local root's.
+            ],
+            "folders": [
+                {
+                    "path": "Design Notés",
+                    "documents": 1,
+                    "location": 0,
+                    "url": f"{SYNCED_LOCATION}/Design%20Not%C3%A9s",
+                },
+                # In both approved folders, so a search of it covers both.
+                {"path": "Requirements", "documents": 3, "location": None, "url": None},
+                {
+                    "path": "Requirements/Payments",
+                    "documents": 1,
+                    "location": 0,
+                    "url": f"{SYNCED_LOCATION}/Requirements/Payments",
+                },
+                {"path": "specs", "documents": 1, "location": 1, "url": None},
+            ],
+        }
+        assert response.headers["cache-control"] == "no-store"
+
+    def test_a_search_of_a_folder_covers_exactly_its_documents(
+        self, two_folders: TestClient
+    ) -> None:
+        for folder in two_folders.get("/api/folders").json()["folders"]:
+            body = {"query": "notes", "top_k": 20, "path_prefixes": [folder["path"]]}
+            response = two_folders.post("/api/search", json=body)
+            assert response.status_code == 200, response.text
+            sources = [
+                source
+                for result in response.json()["results"]
+                for source in [result["source"], *(copy["source"] for copy in result["also_in"])]
+            ]
+            paths = {source["path"] for source in sources}
+            assert len(paths) == folder["documents"], folder
+            assert all(path.startswith(f"{folder['path']}/") for path in paths)
+            if folder["url"]:  # Its files' links start with the folder's own.
+                assert all(source["url"].startswith(f"{folder['url']}/") for source in sources)
+
+    def test_local_paths_are_left_out(self, two_folders: TestClient, tmp_path: Path) -> None:
+        text = two_folders.get("/api/folders").text
+        for name in (tmp_path.name, "CloudStorage", "old-docs"):
+            assert name not in text
+
+    def test_answers_while_qdrant_is_stopped(
+        self, two_folders: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def stopped(_paths: object) -> None:
+            raise ServiceNotRunningError()
+
+        monkeypatch.setattr(access, "open_reader", stopped)
+        assert len(two_folders.get("/api/folders").json()["folders"]) == 4
+
+    def test_another_project_and_an_unknown_one(self, two_folders: TestClient) -> None:
+        other = two_folders.get("/api/folders", params={"project": "other"})
+        assert other.json() == {"project": "other", "locations": [], "folders": []}
+        unknown = two_folders.get("/api/folders", params={"project": "nope"})
+        assert unknown.status_code == 404
+        assert unknown.json()["detail"] == "Unknown project 'nope'"
+
+    def test_with_nothing_indexed(self, api: TestClient) -> None:
+        assert api.get("/api/folders").json() == {"project": "demo", "locations": [], "folders": []}
+
+    def test_sharepoint_folders_come_first_in_address_order(self) -> None:
+        def record(path: str, url: str | None) -> DocumentRecord:
+            return cast(DocumentRecord, SimpleNamespace(display_path=path, web_url=url))
+
+        upper = "https://example.sharepoint.com/sites/Demo/B"
+        lower = "https://example.sharepoint.com/sites/Demo/a"
+        listed = access.folder_list(
+            "demo",
+            [
+                record("x/1.md", None),
+                record("x/2.md", f"{upper}/x/2.md"),
+                record("y/3.md", f"{lower}/y/3.md"),
+            ],
+        )
+        assert [location.url for location in listed.locations] == [lower, upper, None]
+        assert [(each.path, each.location, each.url) for each in listed.folders] == [
+            ("x", None, None),
+            ("y", 0, f"{lower}/y"),
+        ]
+
+    @pytest.mark.parametrize(
+        ("url", "path", "expected"),
+        [
+            (f"{SYNCED_LOCATION}/a/b.md?web=1", "a/b.md", (SYNCED_LOCATION, ["a", "b.md"])),
+            (f"{SYNCED_LOCATION}/a%20b/c.pdf", "a b/c.pdf", (SYNCED_LOCATION, ["a%20b", "c.pdf"])),
+            (f"{SYNCED_LOCATION}/b.md", "b.md", (SYNCED_LOCATION, ["b.md"])),
+            (f"{SYNCED_LOCATION}/other/b.md", "a/b.md", None),  # Another path's link.
+            ("https://example.sharepoint.com/a/b.md", "a/b.md", None),  # No folder left.
+            ("http://example.sharepoint.com/sites/Demo/a/b.md", "a/b.md", None),
+            ("javascript:alert(1)//a/b.md", "a/b.md", None),
+            (None, "a/b.md", None),
+        ],
+    )
+    def test_where_a_link_puts_the_approved_folder(
+        self, url: str | None, path: str, expected: tuple[str, list[str]] | None
+    ) -> None:
+        assert access.sharepoint_parts(url, path.split("/")) == expected
 
 
 class TestSearchPage:

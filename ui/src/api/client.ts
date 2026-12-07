@@ -10,6 +10,8 @@ export type Source = Schemas['Source'];
 export type Location = Schemas['Location'];
 export type SearchRequest = Schemas['SearchRequest'];
 export type ProjectList = Schemas['ProjectList'];
+export type FolderList = Schemas['FolderList'];
+export type FolderInfo = Schemas['FolderInfo'];
 export type Status = Schemas['Status'];
 export type LastSync = Schemas['LastSync'];
 
@@ -55,6 +57,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const api = {
   projects: () => call<ProjectList>('/api/projects'),
+  folders: (project: string) =>
+    call<FolderList>(`/api/folders?project=${encodeURIComponent(project)}`),
   status: () => call<Status>('/api/status'),
   search: (request: SearchRequest) =>
     call<Evidence>('/api/search', {

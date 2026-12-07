@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentName, place, sharePointLink } from '../src/search/format';
+import { documentName, folderLabel, place, sharePointLink, sharePointPlace } from '../src/search/format';
 import { result } from './helpers';
 
 const NOWHERE = { section: null, page: null, end_page: null, start_line: null, end_line: null };
@@ -39,4 +39,26 @@ describe('sharePointLink', () => {
       expect(sharePointLink(url)).toBeNull();
     },
   );
+});
+
+describe('sharePointPlace', () => {
+  it.each([
+    ['https://example.sharepoint.com/sites/Demo/Shared%20Documents/Approved', 'Demo › Shared Documents › Approved'],
+    ['https://example.sharepoint.com/teams/Risk/Docs/Design%20Not%C3%A9s', 'Risk › Docs › Design Notés'],
+    ['https://example.sharepoint.com/Shared%20Documents/', 'Shared Documents'],
+    ['https://example.sharepoint.com/sites/Demo/100%25%zz', 'Demo › 100%25%zz'], // Not decodable.
+  ])('describes %s as %s', (url, expected) => {
+    expect(sharePointPlace(url)).toBe(expected);
+  });
+
+  it.each(['https://example.sharepoint.com/', 'not an address'])('has nothing for %s', (url) => {
+    expect(sharePointPlace(url)).toBeNull();
+  });
+});
+
+describe('folderLabel', () => {
+  it('separates the folders of a path', () => {
+    expect(folderLabel('Requirements/Payments')).toBe('Requirements / Payments');
+    expect(folderLabel('specs')).toBe('specs');
+  });
 });

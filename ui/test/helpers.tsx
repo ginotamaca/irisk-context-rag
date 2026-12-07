@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { makeQueryClient } from '../src/App';
-import type { Evidence, ProjectList, Result, Status } from '../src/api/client';
+import type { Evidence, FolderList, ProjectList, Result, Status } from '../src/api/client';
 import { theme } from '../src/theme';
 
 export const LINK =
@@ -64,6 +64,22 @@ export const PROJECTS: ProjectList = {
   projects: [
     { id: 'demo', description: 'Synthetic project' },
     { id: 'other', description: '' },
+  ],
+};
+
+export const LOCATION = 'https://example.sharepoint.com/sites/Demo/Shared%20Documents/Approved';
+
+export const FOLDERS: FolderList = {
+  project: 'demo',
+  locations: [
+    { url: LOCATION, documents: 3 },
+    { url: null, documents: 2 },
+  ],
+  folders: [
+    { path: 'Retries', documents: 2, location: 0, url: `${LOCATION}/Retries` },
+    { path: 'Retries/Cards', documents: 1, location: 0, url: `${LOCATION}/Retries/Cards` },
+    { path: 'Shared', documents: 2, location: null, url: null },
+    { path: 'specs', documents: 1, location: 1, url: null },
   ],
 };
 
