@@ -28,6 +28,7 @@ from irisk_context_rag.config import HOME_ENV_VAR
 from irisk_context_rag.embedding.install import install_models_from
 from tests.conftest import DEFAULT_MODELS, Instance, free_ports
 from tests.index_helpers import write
+from tests.test_mcp_check import mcp_check
 from tests.test_search import TARGET_TEXT
 
 pytestmark = pytest.mark.qdrant
@@ -133,6 +134,19 @@ def test_serve_syncs_on_schedule_and_answers(
         )
         assert http == evidence
         assert stdio == evidence
+
+        # scripts/mcp_check.py, as the Mac check runs it where Copilot may not use MCP.
+        url = f"http://127.0.0.1:{port}/mcp"
+        command = mcp_check.stdio_server()
+        command.env = {**(command.env or {}), HOME_ENV_VAR: str(home), "PYTHONUTF8": "1"}
+        report = anyio.run(mcp_check.check, query["query"], command, url, url)
+        text = report.text()
+        assert report.problems == [], text
+        assert f"Open this md link (E1): {top['source']['url']}" in text
+        assert f"HTTP at {url}: protocol 2026-07-28; 5 tools; the same results as stdio: yes" in (
+            text
+        )
+        assert TARGET_TEXT not in text
 
         with _DIRECT.open(f"http://127.0.0.1:{port}/", timeout=30) as response:
             page = response.read().decode("utf-8")
