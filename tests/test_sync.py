@@ -133,17 +133,19 @@ class TestLinks:
         decomposed = "Café.md"  # How macOS can store "Café".
         assert sharepoint_link(FOLDER_URL, (decomposed,)) == f"{LINK_BASE}/Caf%C3%A9.md?web=1"
 
-    @pytest.mark.parametrize("name", ["a.md", "A.MD", "notes.v2.Md"])
-    def test_a_markdown_link_opens_sharepoint_s_viewer(self, name: str) -> None:
+    @pytest.mark.parametrize(
+        "name", ["a.md", "A.MD", "notes.v2.Md", "a.txt", "B.TXT", "a.pdf.txt", "a.docx.md"]
+    )
+    def test_a_markdown_or_text_link_opens_sharepoint_s_viewer(self, name: str) -> None:
         assert sharepoint_link(FOLDER_URL, (name,)) == f"{LINK_BASE}/{name}?web=1"
 
-    @pytest.mark.parametrize("name", ["a.pdf", "a.docx", "a.txt", "md", "a.md.txt", "web=1"])
+    @pytest.mark.parametrize("name", ["a.pdf", "a.docx", "md", "txt", "a.txt.pdf", "web=1"])
     def test_other_links_are_the_file_s_plain_address(self, name: str) -> None:
         assert sharepoint_link(FOLDER_URL, (name,)) == f"{LINK_BASE}/{name}"
 
-    def test_a_folder_named_like_markdown_doesn_t_count(self) -> None:
-        link = sharepoint_link(FOLDER_URL, ("Specs.md", "plan.pdf"))
-        assert link == f"{LINK_BASE}/Specs.md/plan.pdf"
+    def test_a_folder_named_like_a_viewer_type_doesn_t_count(self) -> None:
+        link = sharepoint_link(FOLDER_URL, ("Specs.md", "Notes.txt", "plan.pdf"))
+        assert link == f"{LINK_BASE}/Specs.md/Notes.txt/plan.pdf"
 
     def test_the_host_is_lowercased(self) -> None:
         link = sharepoint_link("https://Example.SharePoint.com/sites/Demo", ("a.md",))
@@ -211,7 +213,7 @@ class TestSync:
         assert sync.outcomes() == {"guide.md": Outcome.INDEXED, "notes/plan.txt": Outcome.INDEXED}
         payloads = sync.payloads()
         assert payloads["guide.md"][schema.URL] == f"{LINK_BASE}/guide.md?web=1"
-        assert payloads["notes/plan.txt"][schema.URL] == f"{LINK_BASE}/notes/plan.txt"
+        assert payloads["notes/plan.txt"][schema.URL] == f"{LINK_BASE}/notes/plan.txt?web=1"
         assert sync.record("guide.md").web_url == f"{LINK_BASE}/guide.md?web=1"
         last = sync.manifest.last_run(COMMAND)
         assert last is not None and last.command == "sync" and last.outcome == "completed"
@@ -332,7 +334,7 @@ class TestSync:
         assert sync.payloads()["guide.md"][schema.URL] == link
         assert sync.record("guide.md").web_url == link
 
-    def test_a_markdown_link_indexed_before_web_1_gains_it_without_embedding_again(
+    def test_a_link_indexed_before_web_1_gains_it_without_embedding_again(
         self, sync: Sync, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         write(sync.folder / "guide.md", "# Guide\n\nText.\n")
@@ -340,14 +342,16 @@ class TestSync:
         monkeypatch.setattr(local, "_OPENS_IN_VIEWER", frozenset())  # As links were before.
         sync.run()
         assert sync.record("guide.md").web_url == f"{LINK_BASE}/guide.md"
+        assert sync.record("plan.txt").web_url == f"{LINK_BASE}/plan.txt"
         embedded = len(sync.embedder.embedded)
         monkeypatch.undo()
 
-        assert sync.run() == RunCounts(unchanged=1, details_updated=1)
+        assert sync.run() == RunCounts(details_updated=2)
         assert len(sync.embedder.embedded) == embedded
-        assert sync.payloads()["guide.md"][schema.URL] == f"{LINK_BASE}/guide.md?web=1"
-        assert sync.record("guide.md").web_url == f"{LINK_BASE}/guide.md?web=1"
-        assert sync.record("plan.txt").web_url == f"{LINK_BASE}/plan.txt"
+        for name in ("guide.md", "plan.txt"):
+            assert sync.payloads()[name][schema.URL] == f"{LINK_BASE}/{name}?web=1"
+            assert sync.record(name).web_url == f"{LINK_BASE}/{name}?web=1"
+        assert sync.run() == RunCounts(unchanged=2)
 
     def test_a_file_indexed_before_its_folder_was_synced_gains_its_link(
         self, sync: Sync

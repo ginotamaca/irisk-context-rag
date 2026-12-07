@@ -51,11 +51,11 @@ READ_FLAGS = (
 # Characters a URL path segment may hold as they are (RFC 3986). Everything else is encoded.
 _PATH_SAFE = "!$&'()*+,;=:@"
 
-# SharePoint sends a Markdown file to a plain link as a download, but opens it in its viewer, with
-# the text beside its preview, when the link asks to open it in the browser with ?web=1. Other types
-# keep the plain link: PDFs already open in the browser (Gino, 2026-12-07). The next sync or ingest
-# updates links already indexed, without reading the files again.
-_OPENS_IN_VIEWER = frozenset({".md"})
+# SharePoint sends a Markdown or text file to a plain link as a download, but opens it in its
+# viewer when the link asks to open it in the browser with ?web=1. Other types keep the plain link:
+# PDFs already open in the browser (Gino, 2026-12-07). The next sync or ingest updates links already
+# indexed, without reading the files again.
+_OPENS_IN_VIEWER = frozenset({".md", ".txt"})
 _VIEWER_QUERY = "web=1"
 
 
