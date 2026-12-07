@@ -119,7 +119,7 @@ def sync(folder: Path, tmp_path: Path) -> Sync:
 class TestLinks:
     def test_a_link_is_the_folder_url_then_the_path(self) -> None:
         link = sharepoint_link(FOLDER_URL, ("Specs", "Retry plan v2.docx"))
-        assert link == f"{LINK_BASE}/Specs/Retry%20plan%20v2.docx"
+        assert link == f"{LINK_BASE}/Specs/Retry%20plan%20v2.docx?web=1"
 
     def test_a_folder_url_copied_from_a_browser_isn_t_encoded_twice(self) -> None:
         copied = "https://example.sharepoint.com/sites/Demo/Shared%20Documents/Approved/"
@@ -134,18 +134,23 @@ class TestLinks:
         assert sharepoint_link(FOLDER_URL, (decomposed,)) == f"{LINK_BASE}/Caf%C3%A9.md?web=1"
 
     @pytest.mark.parametrize(
-        "name", ["a.md", "A.MD", "notes.v2.Md", "a.txt", "B.TXT", "a.pdf.txt", "a.docx.md"]
+        "name",
+        [
+            *("a.md", "A.MD", "notes.v2.Md"),
+            *("a.txt", "B.TXT", "a.pdf.txt"),
+            *("a.docx", "C.DocX", "a.md.docx"),
+        ],
     )
-    def test_a_markdown_or_text_link_opens_sharepoint_s_viewer(self, name: str) -> None:
+    def test_a_markdown_text_or_word_link_opens_in_the_browser(self, name: str) -> None:
         assert sharepoint_link(FOLDER_URL, (name,)) == f"{LINK_BASE}/{name}?web=1"
 
-    @pytest.mark.parametrize("name", ["a.pdf", "a.docx", "md", "txt", "a.txt.pdf", "web=1"])
+    @pytest.mark.parametrize("name", ["a.pdf", "A.PDF", "md", "txt", "docx", "a.docx.pdf", "web=1"])
     def test_other_links_are_the_file_s_plain_address(self, name: str) -> None:
         assert sharepoint_link(FOLDER_URL, (name,)) == f"{LINK_BASE}/{name}"
 
     def test_a_folder_named_like_a_viewer_type_doesn_t_count(self) -> None:
-        link = sharepoint_link(FOLDER_URL, ("Specs.md", "Notes.txt", "plan.pdf"))
-        assert link == f"{LINK_BASE}/Specs.md/Notes.txt/plan.pdf"
+        link = sharepoint_link(FOLDER_URL, ("Specs.md", "Notes.txt", "Old.docx", "plan.pdf"))
+        assert link == f"{LINK_BASE}/Specs.md/Notes.txt/Old.docx/plan.pdf"
 
     def test_the_host_is_lowercased(self) -> None:
         link = sharepoint_link("https://Example.SharePoint.com/sites/Demo", ("a.md",))

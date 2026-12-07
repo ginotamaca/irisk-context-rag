@@ -125,7 +125,7 @@ uv run irisk-rag sync                                # every project with synced
 uv run irisk-rag sync --project example-project
 ```
 
-- **What it does:** indexes new and changed files like `ingest`, and removes the documents of files that are no longer in the folder, which is how a file deleted in SharePoint leaves the index. Search results and `sources list` show each file's SharePoint link. A Markdown or text file's link ends in `?web=1`, so SharePoint opens it in its viewer instead of downloading it. The next sync updates the links of files indexed before.
+- **What it does:** indexes new and changed files like `ingest`, and removes the documents of files that are no longer in the folder, which is how a file deleted in SharePoint leaves the index. Search results and `sources list` show each file's SharePoint link. A Markdown, text or Word file's link ends in `?web=1`, so SharePoint opens it in the browser instead of downloading it: Markdown and text in its viewer, Word in Word for the web. The next sync updates the links of files indexed before.
 - **Safety:** if a folder is missing, or has no file to index while documents from it are indexed, the sync removes nothing from it and exits with code 1. A signed-out OneDrive can look like that. A file that's still there but no longer accepted, such as one over the size limit, stays indexed and is reported.
 - **Renames:** a renamed or moved file is removed and indexed again as a new document.
 - **The folder is SharePoint itself:** the tool only reads it, but the OneDrive app syncs both ways, so deleting or editing a file there changes it in SharePoint too. To stop syncing, use **Stop sync** in the OneDrive app's settings, never delete the folder.
