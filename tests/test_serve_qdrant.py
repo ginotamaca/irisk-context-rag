@@ -113,7 +113,7 @@ def test_serve_syncs_on_schedule_and_answers(
         assert top["text"] == TARGET_TEXT
         assert top["source"]["url"] == (
             "https://example.sharepoint.com/sites/Demo/Shared%20Documents/Approved/"
-            "Retries/payments.md"
+            "Retries/payments.md?web=1"
         )
         assert "Done: 1 indexed, 0 unchanged, 0 failed." in (home / "logs" / "sync.log").read_text(
             encoding="utf-8"

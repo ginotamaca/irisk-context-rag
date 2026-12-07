@@ -3,7 +3,7 @@
 import { expect, type Page, test } from '@playwright/test';
 
 const LINK =
-  'https://example.sharepoint.com/sites/Demo/Shared%20Documents/Approved/Retries/payments.md';
+  'https://example.sharepoint.com/sites/Demo/Shared%20Documents/Approved/Retries/payments.md?web=1';
 const HOSTILE =
   "<img src=x onerror=\"document.title='hacked'\"><script>document.title='hacked'</script>";
 

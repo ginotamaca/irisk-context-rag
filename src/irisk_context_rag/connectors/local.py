@@ -51,6 +51,13 @@ READ_FLAGS = (
 # Characters a URL path segment may hold as they are (RFC 3986). Everything else is encoded.
 _PATH_SAFE = "!$&'()*+,;=:@"
 
+# SharePoint sends a Markdown file to a plain link as a download, but opens it in its viewer, with
+# the text beside its preview, when the link asks to open it in the browser with ?web=1. Other types
+# keep the plain link: PDFs already open in the browser (Gino, 2026-12-07). The next sync or ingest
+# updates links already indexed, without reading the files again.
+_OPENS_IN_VIEWER = frozenset({".md"})
+_VIEWER_QUERY = "web=1"
+
 
 def _nfc(path: Path) -> Path:
     """Use one Unicode form, because macOS can store a name differently from how it was typed."""
@@ -75,13 +82,15 @@ def sharepoint_link(folder_url: str, relative_parts: Sequence[str]) -> str:
     """A file's address in SharePoint: its synced folder's URL, then its path in that folder.
 
     The folder URL may be typed with spaces or copied from a browser with %20, so it's decoded once,
-    and then every part is encoded once.
+    and then every part is encoded once. A file type in _OPENS_IN_VIEWER also gets ?web=1.
     """
     parts = urlsplit(folder_url)
     folder = [segment for segment in unquote(parts.path).split("/") if segment]
     segments = (unicodedata.normalize("NFC", part) for part in [*folder, *relative_parts])
     path = "/" + "/".join(quote(segment, safe=_PATH_SAFE) for segment in segments)
-    return urlunsplit(("https", parts.hostname or "", path, "", ""))
+    name = relative_parts[-1] if relative_parts else ""
+    query = _VIEWER_QUERY if Path(name).suffix.casefold() in _OPENS_IN_VIEWER else ""
+    return urlunsplit(("https", parts.hostname or "", path, query, ""))
 
 
 def _web_url(path: Path, scope: ProjectScope) -> str | None:
